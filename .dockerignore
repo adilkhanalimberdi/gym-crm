@@ -1,0 +1,29 @@
+# Git metadata
+.git
+.gitignore
+
+# Build outputs
+target/
+
+# IDE and editor files
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# Environment and secrets (never bake into image)
+.env
+.env.*
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Docker and documentation files
+Dockerfile
+.dockerignore
+docker-compose.yml
+README.md

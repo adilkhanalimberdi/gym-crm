@@ -2,7 +2,7 @@
 
 REST API for a gym CRM: trainees, trainers and trainings, built with Spring Boot and persisted in a relational database with JPA and Hibernate.
 
-This is the fourth version of the project. The first kept everything in in-memory maps, the second moved it to a database (Spring + Hibernate), the third put a REST API on top of it, this one adds monitoring and separate environments.
+This is the fifth version of the project. The first kept everything in in-memory maps, the second moved it to a database (Spring + Hibernate), the third put a REST API on top of it, the fourth added monitoring and separate environments, and this one containerizes the application and its PostgreSQL database with Docker.
 
 ## Overview
 
@@ -116,10 +116,104 @@ Shared settings are in `src/main/resources/application.properties`; each environ
 | Profile | Database | Connection pool | Schema |
 | --- | --- | --- | --- |
 | `local` (default) | in-memory H2 | 5 | generated from the entities, training types from `import.sql` |
+| `docker` | PostgreSQL, `DB_URL` (Compose service name `postgres`) | 10 (`DB_POOL_SIZE`) | Flyway, validated by Hibernate |
 | `dev` | PostgreSQL, `DB_URL` (default `localhost:5432/gym_crm_dev`) | 5 | Flyway, validated by Hibernate |
 | `stg` | PostgreSQL, `DB_URL` | 10 | Flyway, validated by Hibernate |
 | `prod` | PostgreSQL, `DB_URL` | 20 | Flyway, validated by Hibernate |
 
-`dev`, `stg` and `prod` read `DB_USERNAME` and `DB_PASSWORD` from the environment, and `stg` and `prod` require `DB_URL` too. Migrations are in `src/main/resources/db/migration`.
+`docker`, `dev`, `stg` and `prod` read `DB_USERNAME` and `DB_PASSWORD` from the environment, and `docker`, `stg` and `prod` require `DB_URL` too. Migrations are in `src/main/resources/db/migration`.
 
-**Stack:** Java 21, Maven, Spring Boot 3, Spring Boot Actuator, Micrometer + Prometheus, Hibernate 6, Flyway, PostgreSQL, H2, springdoc-openapi, Lombok, SLF4J + Logback, JUnit 5, Mockito, JaCoCo.
+## Running with Docker
+
+Requires Docker Engine and Docker Compose. No database credentials are baked into the image; all database settings are injected at container startup and application logs are written to standard output.
+
+### Option 1: Docker Compose (recommended)
+
+1. Create a local `.env` file from the template (`.env` is gitignored and excluded via `.dockerignore`):
+
+```bash
+cp .env.example .env
+```
+
+2. Build the image and start both PostgreSQL (`gym-crm-db`) and Gym CRM (`gym-crm-app`) on the dedicated `gym-crm-network` bridge network:
+
+```bash
+docker compose up -d --build
+```
+
+3. Verify container status and health:
+
+```bash
+docker compose ps
+curl http://localhost:8080/actuator/health
+```
+
+4. Inspect application logs:
+
+```bash
+docker compose logs -f gym-crm
+# or
+docker logs gym-crm-app
+```
+
+5. Call REST endpoints and verify database persistence:
+
+```bash
+# Register a trainee (returns generated username and password)
+curl -X POST http://localhost:8080/api/trainees \
+  -H "Content-Type: application/json" \
+  -d '{"firstName":"John","lastName":"Smith","dateOfBirth":"1992-07-20","address":"7 River Road"}'
+
+# List seeded training types (Flyway migration) using the returned credentials
+curl -u "<username>:<password>" http://localhost:8080/api/training-types
+
+# Read the stored trainee profile
+curl -u "<username>:<password>" http://localhost:8080/api/trainees/<username>
+```
+
+6. Optional diagnostic shell inside the running container:
+
+```bash
+docker exec -it gym-crm-app sh
+```
+
+7. Stop, restart, and verify database reconnection (data persists in the `gym-crm-pgdata` volume):
+
+```bash
+docker compose restart gym-crm
+docker compose ps
+curl http://localhost:8080/actuator/health
+```
+
+8. Tear down containers (add `-v` to also remove the PostgreSQL data volume):
+
+```bash
+docker compose down
+```
+
+### Option 2: Plain Docker CLI (separate containers on a user-defined network)
+
+```bash
+# 1. Create a Docker network
+docker network create gym-crm-network
+
+# 2. Start PostgreSQL on the network
+docker run -d --name postgres --network gym-crm-network \
+  -e POSTGRES_DB=gym_crm \
+  -e POSTGRES_USER=gym_crm_user \
+  -e POSTGRES_PASSWORD=your_password \
+  postgres:16-alpine
+
+# 3. Build the Gym CRM image
+docker build -t gym-crm:latest .
+
+# 4. Run Gym CRM connected to PostgreSQL by container name (not localhost)
+docker run -d --name gym-crm-app --network gym-crm-network -p 8080:8080 \
+  -e SPRING_PROFILES_ACTIVE=docker \
+  -e DB_URL=jdbc:postgresql://postgres:5432/gym_crm \
+  -e DB_USERNAME=gym_crm_user \
+  -e DB_PASSWORD=your_password \
+  gym-crm:latest
+```
+
+**Stack:** Java 21, Maven, Spring Boot 3, Spring Boot Actuator, Micrometer + Prometheus, Hibernate 6, Flyway, PostgreSQL, H2, springdoc-openapi, Lombok, SLF4J + Logback, JUnit 5, Mockito, JaCoCo, Docker, Docker Compose.
