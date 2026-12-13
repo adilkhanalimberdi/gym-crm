@@ -88,6 +88,7 @@ class AuthenticationServiceTest {
         when(traineeDao.findByUsername("John.Smith")).thenReturn(Optional.of(trainee));
 
         assertSame(trainee, service.authenticateTrainee(VALID));
+        verify(metrics).recordSuccessfulAuthentication();
     }
 
     @Test
@@ -95,6 +96,7 @@ class AuthenticationServiceTest {
         when(traineeDao.findByUsername("John.Smith")).thenReturn(Optional.empty());
 
         assertThrows(AuthenticationFailedException.class, () -> service.authenticateTrainee(VALID));
+        verify(metrics).recordFailedAuthentication();
     }
 
     @Test
@@ -103,6 +105,7 @@ class AuthenticationServiceTest {
         when(trainerDao.findByUsername("John.Smith")).thenReturn(Optional.of(trainer));
 
         assertSame(trainer, service.authenticateTrainer(VALID));
+        verify(metrics).recordSuccessfulAuthentication();
     }
 
     @Test
@@ -111,5 +114,6 @@ class AuthenticationServiceTest {
         when(trainerDao.findByUsername("John.Smith")).thenReturn(Optional.of(trainer));
 
         assertThrows(AuthenticationFailedException.class, () -> service.authenticateTrainer(WRONG_PASSWORD));
+        verify(metrics).recordFailedAuthentication();
     }
 }

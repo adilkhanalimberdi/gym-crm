@@ -37,4 +37,11 @@ public class JpaTrainingTypeDao implements TrainingTypeDao {
                 .map(mapper::toDomain)
                 .toList();
     }
+
+    @Override
+    public long count() {
+        return entityManager
+                .createQuery("select count(t) from TrainingTypeEntity t", Long.class)
+                .getSingleResult();
+    }
 }

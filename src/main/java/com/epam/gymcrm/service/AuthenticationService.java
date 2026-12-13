@@ -31,15 +31,36 @@ public class AuthenticationService {
     private final GymCrmMetrics metrics;
 
     public User authenticate(Credentials credentials) {
-        return orElseFail(findUser(credentials), credentials);
+        try {
+            User user = orElseFail(findUser(credentials), credentials);
+            metrics.recordSuccessfulAuthentication();
+            return user;
+        } catch (AuthenticationFailedException e) {
+            metrics.recordFailedAuthentication();
+            throw e;
+        }
     }
 
     public Trainee authenticateTrainee(Credentials credentials) {
-        return orElseFail(findTrainee(credentials), credentials);
+        try {
+            Trainee trainee = orElseFail(findTrainee(credentials), credentials);
+            metrics.recordSuccessfulAuthentication();
+            return trainee;
+        } catch (AuthenticationFailedException e) {
+            metrics.recordFailedAuthentication();
+            throw e;
+        }
     }
 
     public Trainer authenticateTrainer(Credentials credentials) {
-        return orElseFail(findTrainer(credentials), credentials);
+        try {
+            Trainer trainer = orElseFail(findTrainer(credentials), credentials);
+            metrics.recordSuccessfulAuthentication();
+            return trainer;
+        } catch (AuthenticationFailedException e) {
+            metrics.recordFailedAuthentication();
+            throw e;
+        }
     }
 
     private Optional<User> findUser(Credentials credentials) {
@@ -58,13 +79,10 @@ public class AuthenticationService {
     }
 
     private <T> T orElseFail(Optional<T> match, Credentials credentials) {
-        if (match.isEmpty()) {
-            metrics.recordFailedAuthentication();
+        return match.orElseThrow(() -> {
             log.warn("Authentication failed for username '{}'", credentials.username());
-            throw new AuthenticationFailedException();
-        }
-        metrics.recordSuccessfulAuthentication();
-        return match.get();
+            return new AuthenticationFailedException();
+        });
     }
 
     private boolean passwordMatches(User user, Credentials credentials) {

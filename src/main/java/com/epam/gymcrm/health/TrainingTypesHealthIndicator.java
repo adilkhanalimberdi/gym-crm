@@ -17,7 +17,7 @@ public class TrainingTypesHealthIndicator extends AbstractHealthIndicator {
 
     @Override
     protected void doHealthCheck(Health.Builder builder) {
-        int count = trainingTypeDao.findAll().size();
+        long count = trainingTypeDao.count();
         if (count == 0) {
             log.warn("Health check failed: no training types are loaded");
             builder.down().withDetail("reason", "No training types are loaded");

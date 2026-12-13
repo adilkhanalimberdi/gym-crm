@@ -10,6 +10,7 @@ import jakarta.persistence.PersistenceContext;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -19,6 +20,7 @@ import java.time.LocalDate;
  * Every test runs in its own transaction that is rolled back, so tests do not affect each other.
  */
 @SpringBootTest
+@ActiveProfiles("test")
 @Transactional
 public abstract class PersistenceTest {
 
