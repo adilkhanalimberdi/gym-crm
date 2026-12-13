@@ -1,11 +1,12 @@
 package com.epam.gymcrm.web.controller;
 
 import com.epam.gymcrm.dto.Credentials;
+import com.epam.gymcrm.dto.PageQuery;
 import com.epam.gymcrm.dto.TrainerProfile;
 import com.epam.gymcrm.dto.TrainerTrainingCriteria;
 import com.epam.gymcrm.dto.request.RegisterTrainerRequest;
 import com.epam.gymcrm.dto.request.UpdateTrainerRequest;
-import com.epam.gymcrm.exception.EntityNotFoundException;
+import com.epam.gymcrm.exception.ResourceNotFoundException;
 import com.epam.gymcrm.model.Trainer;
 import com.epam.gymcrm.service.TrainerService;
 import com.epam.gymcrm.service.TrainingService;
@@ -83,7 +84,7 @@ class TrainerControllerTest {
 
     @Test
     void register_isNotFound_forUnknownSpecialization() throws Exception {
-        when(trainerService.create(any())).thenThrow(new EntityNotFoundException("Training type", "99"));
+        when(trainerService.create(any())).thenThrow(new ResourceNotFoundException("Training type", "99"));
 
         mvc.perform(post("/api/trainers").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"firstName\":\"Anna\",\"lastName\":\"Lee\",\"specializationId\":99}"))
@@ -144,7 +145,11 @@ class TrainerControllerTest {
 
     @Test
     void getTrainings_passesFiltersAndReturnsTrainings() throws Exception {
-        when(trainingService.getTrainerTrainings(eq(CREDENTIALS), any(TrainerTrainingCriteria.class)))
+        when(trainingService.getTrainerTrainings(
+                eq(CREDENTIALS),
+                any(TrainerTrainingCriteria.class),
+                eq(PageQuery.firstPage())
+        ))
                 .thenReturn(List.of(training(trainee(), trainer())));
 
         mvc.perform(get("/api/trainers/" + ANNA + "/trainings").header("Authorization", AUTH)
@@ -154,15 +159,14 @@ class TrainerControllerTest {
                 .andExpect(jsonPath("$[0].traineeName").value("John Smith"))
                 .andExpect(jsonPath("$[0].trainingType.name").value("Yoga"));
 
-        verify(trainingService).getTrainerTrainings(CREDENTIALS,
+        verify(trainingService).getTrainerTrainings(
+                CREDENTIALS,
                 new TrainerTrainingCriteria(
-                        LocalDate.of(
-                                2026,
-                                11,
-                                1
-                        ),
+                        LocalDate.of(2026, 11, 1),
                         null,
                         "John"
-                ));
+                ),
+                PageQuery.firstPage()
+        );
     }
 }

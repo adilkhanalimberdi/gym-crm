@@ -1,6 +1,7 @@
 package com.epam.gymcrm.web.controller;
 
 import com.epam.gymcrm.dto.Credentials;
+import com.epam.gymcrm.dto.PageQuery;
 import com.epam.gymcrm.dto.TrainerTrainingCriteria;
 import com.epam.gymcrm.dto.request.RegisterTrainerRequest;
 import com.epam.gymcrm.dto.request.UpdateTrainerRequest;
@@ -102,6 +103,8 @@ public class TrainerController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodTo,
             @Parameter(description = "First or last name of the trainee")
             @RequestParam(required = false) String traineeName,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
             Credentials credentials
     ) {
         var criteria = new TrainerTrainingCriteria(
@@ -110,7 +113,11 @@ public class TrainerController {
                 traineeName
         );
         List<TrainerTrainingResponse> trainings = trainingService
-                .getTrainerTrainings(credentials.requireOwner(username), criteria)
+                .getTrainerTrainings(
+                        credentials.requireOwner(username),
+                        criteria,
+                        new PageQuery(page, size)
+                )
                 .stream()
                 .map(mapper::toTrainerTrainingResponse)
                 .toList();

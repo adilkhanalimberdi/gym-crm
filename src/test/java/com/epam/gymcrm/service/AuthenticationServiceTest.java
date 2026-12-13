@@ -19,7 +19,6 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -94,7 +93,7 @@ class AuthenticationServiceTest {
 
     @Test
     void authenticateTrainer_returnsTrainer_whenPasswordMatches() {
-        Trainer trainer = new Trainer(user, mock(TrainingType.class));
+        Trainer trainer = new Trainer(user, new TrainingType(1L, "Yoga"));
         when(trainerDao.findByUsername("John.Smith")).thenReturn(Optional.of(trainer));
 
         assertSame(trainer, service.authenticateTrainer(VALID));
@@ -102,7 +101,7 @@ class AuthenticationServiceTest {
 
     @Test
     void authenticateTrainer_fails_whenPasswordIsWrong() {
-        Trainer trainer = new Trainer(user, mock(TrainingType.class));
+        Trainer trainer = new Trainer(user, new TrainingType(1L, "Yoga"));
         when(trainerDao.findByUsername("John.Smith")).thenReturn(Optional.of(trainer));
 
         assertThrows(AuthenticationFailedException.class, () -> service.authenticateTrainer(WRONG_PASSWORD));

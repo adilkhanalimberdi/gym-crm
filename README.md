@@ -11,7 +11,7 @@ This is the third version of the project. The first kept everything in in-memory
 - `User` holds first name, last name, username, password and the active flag. `Trainee` and `Trainer` each have a one-to-one relation to their `User`.
 - `Trainee` and `Trainer` have a many-to-many relation (join table `trainee_trainer`, owned by `Trainee`).
 - `Training` belongs to one trainee and one trainer and has a `TrainingType`, which is the specialization of the trainer.
-- `TrainingType` is a constant list (`import.sql`). The entity is `@Immutable` and has no write DAO, so the application cannot change it.
+- `TrainingType` is a constant list (`import.sql`). `TrainingTypeEntity` is `@Immutable` and there is no write DAO, so the application cannot change it. It is a separate table because many trainings and trainers share the same few values.
 - Deleting a trainee is a hard delete. It cascades to the trainee's user and trainings.
 
 **Layers**
@@ -22,8 +22,21 @@ This is the third version of the project. The first kept everything in in-memory
 | DTOs and mapping | `dto.request`, `dto.response`, `mapper` | one request type per use case (validated once, at the REST boundary), response objects, one `GymCrmMapper` |
 | Web support | `web.error`, `web.security`, `web.logging` | error handling (domain exceptions carry their HTTP status), Basic credentials, logging filters |
 | Services | `service` | transactions (`@Transactional`), authentication, username/password generation |
-| DAOs | `dao`, `dao.jpa` | `EntityManager`, JPQL and the Criteria API |
-| Entities | `model` | JPA entities |
+| Ports | `dao` | DAO interfaces the services depend on; they work with domain objects only |
+| Domain | `model` | plain Java classes with behaviour (`toggleActive()`, `replaceTrainers(...)`), no framework imports |
+| Persistence adapters | `infrastructure.persistence.dao` | `JpaXxxDao` implementations: `EntityManager`, JPQL and the Criteria API |
+| JPA entities | `infrastructure.persistence.entity` | `TraineeEntity`, ... with all annotations, cascades and fetch types |
+| Entity mapping | `infrastructure.persistence.mapper` | `EntityMapper` converts between entities and domain objects |
+
+Dependencies point inward: `infrastructure` -> `service`, `dao` -> `model`. The controllers and services never see a JPA entity, so nothing a caller receives can be detached or lazy.
+
+**Fetching**
+
+All associations are `LAZY`. Every DAO query fetches what its domain object is built from, so one lookup or search is one SQL statement, however many rows it returns.
+
+**Paging**
+
+Trainer and training lists are read page by page: the caller passes a `PageQuery` (zero-based page, at most 100 items per page), or `PageQuery.firstPage()` for the first 20.
 
 **Rules**
 

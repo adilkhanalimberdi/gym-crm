@@ -7,7 +7,7 @@ import com.epam.gymcrm.dto.Credentials;
 import com.epam.gymcrm.dto.TrainerProfile;
 import com.epam.gymcrm.dto.request.RegisterTrainerRequest;
 import com.epam.gymcrm.dto.request.UpdateTrainerRequest;
-import com.epam.gymcrm.exception.EntityNotFoundException;
+import com.epam.gymcrm.exception.ResourceNotFoundException;
 import com.epam.gymcrm.mapper.GymCrmMapper;
 import com.epam.gymcrm.model.Trainer;
 import com.epam.gymcrm.model.TrainingType;
@@ -73,7 +73,7 @@ public class TrainerService {
     private TrainingType findTrainingType(Long typeId) {
         return trainingTypeDao.findById(typeId).orElseThrow(() -> {
             log.warn("Unknown training type id {}", typeId);
-            return new EntityNotFoundException("Training type", String.valueOf(typeId));
+            return new ResourceNotFoundException("Training type", String.valueOf(typeId));
         });
     }
 }

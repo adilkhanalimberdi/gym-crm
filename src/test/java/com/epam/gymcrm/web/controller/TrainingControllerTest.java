@@ -2,7 +2,7 @@ package com.epam.gymcrm.web.controller;
 
 import com.epam.gymcrm.dto.Credentials;
 import com.epam.gymcrm.dto.request.AddTrainingRequest;
-import com.epam.gymcrm.exception.AccessDeniedException;
+import com.epam.gymcrm.exception.OperationNotAllowedException;
 import com.epam.gymcrm.service.TrainingService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -83,7 +83,7 @@ class TrainingControllerTest {
 
     @Test
     void addTraining_isForbidden_forNonParticipants() throws Exception {
-        doThrow(new AccessDeniedException("Only the trainee or the trainer can add this training"))
+        doThrow(new OperationNotAllowedException("Only the trainee or the trainer can add this training"))
                 .when(trainingService).addTraining(any(), any());
 
         mvc.perform(post("/api/trainings").header("Authorization", AUTH)

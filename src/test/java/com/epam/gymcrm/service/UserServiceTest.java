@@ -1,5 +1,6 @@
 package com.epam.gymcrm.service;
 
+import com.epam.gymcrm.dao.UserDao;
 import com.epam.gymcrm.dto.Credentials;
 import com.epam.gymcrm.exception.AuthenticationFailedException;
 import com.epam.gymcrm.exception.ConflictException;
@@ -15,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -22,6 +25,8 @@ class UserServiceTest {
 
     private static final Credentials CREDENTIALS = new Credentials("John.Smith", "secret");
 
+    @Mock
+    private UserDao userDao;
     @Mock
     private AuthenticationService authenticationService;
     @InjectMocks
@@ -46,6 +51,7 @@ class UserServiceTest {
         service.changePassword(CREDENTIALS, "newSecret");
 
         assertEquals("newSecret", user.getPassword());
+        verify(userDao).update(user);
     }
 
     @Test
@@ -62,6 +68,7 @@ class UserServiceTest {
         service.changeActivation(CREDENTIALS, false);
 
         assertFalse(user.isActive());
+        verify(userDao).update(user);
     }
 
     @Test
@@ -72,6 +79,7 @@ class UserServiceTest {
         service.changeActivation(CREDENTIALS, true);
 
         assertTrue(user.isActive());
+        verify(userDao).update(user);
     }
 
     @Test
@@ -80,5 +88,6 @@ class UserServiceTest {
 
         assertThrows(ConflictException.class, () -> service.changeActivation(CREDENTIALS, true));
         assertTrue(user.isActive());
+        verify(userDao, never()).update(user);
     }
 }

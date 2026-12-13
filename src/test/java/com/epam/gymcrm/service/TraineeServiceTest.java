@@ -3,10 +3,11 @@ package com.epam.gymcrm.service;
 import com.epam.gymcrm.dao.TraineeDao;
 import com.epam.gymcrm.dao.TrainerDao;
 import com.epam.gymcrm.dto.Credentials;
+import com.epam.gymcrm.dto.PageQuery;
 import com.epam.gymcrm.dto.request.RegisterTraineeRequest;
 import com.epam.gymcrm.dto.request.UpdateTraineeRequest;
 import com.epam.gymcrm.exception.AuthenticationFailedException;
-import com.epam.gymcrm.exception.EntityNotFoundException;
+import com.epam.gymcrm.exception.ResourceNotFoundException;
 import com.epam.gymcrm.mapper.GymCrmMapper;
 import com.epam.gymcrm.model.Trainee;
 import com.epam.gymcrm.model.Trainer;
@@ -28,7 +29,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -58,28 +58,14 @@ class TraineeServiceTest {
     @BeforeEach
     void setUp() {
         trainee = new Trainee(
-                new User(
-                        "John",
-                        "Smith",
-                        "John.Smith",
-                        "secret"
-                ),
-                LocalDate.of(
-                        1990,
-                        1,
-                        1
-                ),
+                new User("John", "Smith", "John.Smith", "secret"),
+                LocalDate.of(1990, 1, 1),
                 "Street 1"
         );
     }
 
     private Trainer trainerWithUsername(String username) {
-        return new Trainer(new User(
-                "T",
-                "T",
-                username,
-                "pw"
-        ), mock(TrainingType.class));
+        return new Trainer(new User("T", "T", username, "pw"), new TrainingType(1L, "Yoga"));
     }
 
     @Test
@@ -91,11 +77,7 @@ class TraineeServiceTest {
         Trainee created = service.create(new RegisterTraineeRequest(
                 "John",
                 "Smith",
-                LocalDate.of(
-                        1990,
-                        1,
-                        1
-                ),
+                LocalDate.of(1990, 1, 1),
                 "Street 1"
         ));
 
@@ -129,11 +111,7 @@ class TraineeServiceTest {
                 new UpdateTraineeRequest(
                         "Johnny",
                         "Smythe",
-                        LocalDate.of(
-                                1985,
-                                2,
-                                3
-                        ),
+                        LocalDate.of(1985, 2, 3),
                         "New Street",
                         false
                 ));
@@ -141,11 +119,7 @@ class TraineeServiceTest {
         assertFalse(updated.getUser().isActive());
         assertEquals("Johnny", updated.getUser().getFirstName());
         assertEquals("Smythe", updated.getUser().getLastName());
-        assertEquals(LocalDate.of(
-                1985,
-                2,
-                3
-        ), updated.getDateOfBirth());
+        assertEquals(LocalDate.of(1985, 2, 3), updated.getDateOfBirth());
         assertEquals("New Street", updated.getAddress());
         assertEquals("John.Smith", updated.getUser().getUsername());
     }
@@ -171,9 +145,9 @@ class TraineeServiceTest {
     void getUnassignedTrainers_returnsTrainersFromDao() {
         List<Trainer> trainers = List.of(trainerWithUsername("Anna.Lee"));
         when(authenticationService.authenticateTrainee(CREDENTIALS)).thenReturn(trainee);
-        when(trainerDao.findNotAssignedToTrainee("John.Smith")).thenReturn(trainers);
+        when(trainerDao.findNotAssignedToTrainee("John.Smith", PageQuery.firstPage())).thenReturn(trainers);
 
-        assertEquals(trainers, service.getUnassignedTrainers(CREDENTIALS));
+        assertEquals(trainers, service.getUnassignedTrainers(CREDENTIALS, PageQuery.firstPage()));
     }
 
     @Test
@@ -198,7 +172,7 @@ class TraineeServiceTest {
         when(authenticationService.authenticateTrainee(CREDENTIALS)).thenReturn(trainee);
         when(trainerDao.findAllByUsernames(any())).thenReturn(List.of());
 
-        assertThrows(EntityNotFoundException.class, () -> service.updateTrainers(CREDENTIALS, List.of("Ghost.Trainer")));
+        assertThrows(ResourceNotFoundException.class, () -> service.updateTrainers(CREDENTIALS, List.of("Ghost.Trainer")));
         assertTrue(trainee.getTrainers().contains(mark));
         verify(traineeDao, never()).update(any());
     }

@@ -4,12 +4,13 @@ import com.epam.gymcrm.dao.TraineeDao;
 import com.epam.gymcrm.dao.TrainerDao;
 import com.epam.gymcrm.dao.TrainingDao;
 import com.epam.gymcrm.dto.Credentials;
+import com.epam.gymcrm.dto.PageQuery;
 import com.epam.gymcrm.dto.TraineeTrainingCriteria;
 import com.epam.gymcrm.dto.TrainerTrainingCriteria;
 import com.epam.gymcrm.dto.request.AddTrainingRequest;
-import com.epam.gymcrm.exception.AccessDeniedException;
-import com.epam.gymcrm.exception.EntityNotFoundException;
 import com.epam.gymcrm.exception.InvalidRequestException;
+import com.epam.gymcrm.exception.OperationNotAllowedException;
+import com.epam.gymcrm.exception.ResourceNotFoundException;
 import com.epam.gymcrm.model.Trainee;
 import com.epam.gymcrm.model.Trainer;
 import com.epam.gymcrm.model.Training;
@@ -37,9 +38,9 @@ public class TrainingService {
     public Training addTraining(Credentials credentials, AddTrainingRequest request) {
         authenticationService.authenticate(credentials);
         Trainee trainee = traineeDao.findByUsername(request.traineeUsername())
-                .orElseThrow(() -> new EntityNotFoundException("Trainee", request.traineeUsername()));
+                .orElseThrow(() -> new ResourceNotFoundException("Trainee", request.traineeUsername()));
         Trainer trainer = trainerDao.findByUsername(request.trainerUsername())
-                .orElseThrow(() -> new EntityNotFoundException("Trainer", request.trainerUsername()));
+                .orElseThrow(() -> new ResourceNotFoundException("Trainer", request.trainerUsername()));
         checkParticipant(
                 credentials,
                 trainee,
@@ -47,8 +48,8 @@ public class TrainingService {
         );
 
         Training training = new Training(
-                trainee,
-                trainer,
+                trainee.toParticipant(),
+                trainer.toParticipant(),
                 request.trainingName(),
                 trainer.getSpecialization(),
                 request.trainingDate(),
@@ -65,10 +66,18 @@ public class TrainingService {
     }
 
     @Transactional(readOnly = true)
-    public List<Training> getTraineeTrainings(Credentials credentials, TraineeTrainingCriteria criteria) {
+    public List<Training> getTraineeTrainings(
+            Credentials credentials,
+            TraineeTrainingCriteria criteria,
+            PageQuery page
+    ) {
         authenticationService.authenticateTrainee(credentials);
         checkDateRange(criteria.fromDate(), criteria.toDate());
-        List<Training> trainings = trainingDao.findByTrainee(credentials.username(), criteria);
+        List<Training> trainings = trainingDao.findByTrainee(
+                credentials.username(),
+                criteria,
+                page
+        );
         log.debug(
                 "Found {} trainings of trainee '{}'",
                 trainings.size(),
@@ -78,10 +87,18 @@ public class TrainingService {
     }
 
     @Transactional(readOnly = true)
-    public List<Training> getTrainerTrainings(Credentials credentials, TrainerTrainingCriteria criteria) {
+    public List<Training> getTrainerTrainings(
+            Credentials credentials,
+            TrainerTrainingCriteria criteria,
+            PageQuery page
+    ) {
         authenticationService.authenticateTrainer(credentials);
         checkDateRange(criteria.fromDate(), criteria.toDate());
-        List<Training> trainings = trainingDao.findByTrainer(credentials.username(), criteria);
+        List<Training> trainings = trainingDao.findByTrainer(
+                credentials.username(),
+                criteria,
+                page
+        );
         log.debug(
                 "Found {} trainings of trainer '{}'",
                 trainings.size(),
@@ -100,7 +117,7 @@ public class TrainingService {
         boolean isTrainer = caller.equals(trainer.getUser().getUsername());
         if (!isTrainee && !isTrainer) {
             log.warn("User '{}' tried to add a training they do not take part in", caller);
-            throw new AccessDeniedException("Only the trainee or the trainer can add this training");
+            throw new OperationNotAllowedException("Only the trainee or the trainer can add this training");
         }
     }
 
