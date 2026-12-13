@@ -133,6 +133,23 @@ class JpaTraineeDaoTest extends PersistenceTest {
     }
 
     @Test
+    void findAllByTrainer_returnsTraineesAssignedToThatTrainerInOneStatement() {
+        TraineeEntity john = persistTrainee("John", "Smith");
+        TraineeEntity emily = persistTrainee("Emily", "Brown");
+        persistTrainee("Mark", "Other");
+        TrainerEntity anna = persistTrainer("Anna", "Lee", "Yoga");
+        john.replaceTrainers(List.of(anna));
+        emily.replaceTrainers(List.of(anna));
+        flushAndClear();
+
+        assertEquals(1, countStatements(() -> {
+            List<Trainee> trainees = traineeDao.findAllByTrainer("Anna.Lee");
+            assertEquals(List.of("Emily.Brown", "John.Smith"),
+                    trainees.stream().map(t -> t.getUser().getUsername()).toList());
+        }));
+    }
+
+    @Test
     void delete_fails_whenTraineeNoLongerExists() {
         Trainee missing = new Trainee(-1L, new User("No", "One", "No.One", "pw"), null, null, List.of());
 

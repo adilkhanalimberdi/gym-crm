@@ -70,6 +70,10 @@ public class User {
         return active;
     }
 
+    public void setActive(boolean active) {
+        this.active = active;
+    }
+
     /** The password is deliberately left out so it can never leak into logs. */
     @Override
     public String toString() {

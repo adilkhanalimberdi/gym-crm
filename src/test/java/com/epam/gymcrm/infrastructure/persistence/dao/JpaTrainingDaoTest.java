@@ -66,7 +66,7 @@ class JpaTrainingDaoTest extends PersistenceTest {
                 john.toParticipant(),
                 anna.toParticipant(),
                 "New one",
-                trainingTypeDao.findByName("Fitness").orElseThrow(),
+                trainingTypeDao.findById(trainingType("Fitness").getId()).orElseThrow(),
                 MARCH_1,
                 45));
         flushAndClear();

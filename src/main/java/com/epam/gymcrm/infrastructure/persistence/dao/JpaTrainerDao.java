@@ -79,7 +79,8 @@ public class JpaTrainerDao implements TrainerDao {
     public List<Trainer> findNotAssignedToTrainee(String traineeUsername, PageQuery page) {
         return entityManager
                 .createQuery(SELECT_TRAINER + """
-                        where t not in (select assigned from TraineeEntity te join te.trainers assigned
+                        where u.active = true
+                          and t not in (select assigned from TraineeEntity te join te.trainers assigned
                                         where te.user.username = :username)
                         order by u.username
                         """, TrainerEntity.class)

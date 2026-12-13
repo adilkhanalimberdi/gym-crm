@@ -1,6 +1,5 @@
 package com.epam.gymcrm.support;
 
-import com.epam.gymcrm.config.AppConfig;
 import com.epam.gymcrm.infrastructure.persistence.entity.TraineeEntity;
 import com.epam.gymcrm.infrastructure.persistence.entity.TrainerEntity;
 import com.epam.gymcrm.infrastructure.persistence.entity.TrainingEntity;
@@ -10,7 +9,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
-import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -19,7 +18,7 @@ import java.time.LocalDate;
  * Base for tests that run against the real Spring context and the H2 database.
  * Every test runs in its own transaction that is rolled back, so tests do not affect each other.
  */
-@SpringJUnitConfig(AppConfig.class)
+@SpringBootTest
 @Transactional
 public abstract class PersistenceTest {
 
@@ -56,23 +55,40 @@ public abstract class PersistenceTest {
     }
 
     protected TraineeEntity persistTrainee(String firstName, String lastName) {
-        TraineeEntity trainee = new TraineeEntity(newUser(firstName, lastName), LocalDate.of(1990, 1, 1), "Main Street");
+        TraineeEntity trainee = new TraineeEntity(
+                newUser(firstName, lastName),
+                LocalDate.of(1990, 1, 1),
+                "Main Street"
+        );
         entityManager.persist(trainee);
         return trainee;
     }
 
-    protected TrainerEntity persistTrainer(String firstName, String lastName, String specialization) {
+    protected TrainerEntity persistTrainer(
+            String firstName,
+            String lastName,
+            String specialization
+    ) {
         TrainerEntity trainer = new TrainerEntity(newUser(firstName, lastName), trainingType(specialization));
         entityManager.persist(trainer);
         return trainer;
     }
 
-    protected TrainingEntity persistTraining(TraineeEntity trainee,
-                                             TrainerEntity trainer,
-                                             String name,
-                                             String type,
-                                             LocalDate date) {
-        TrainingEntity training = new TrainingEntity(trainee, trainer, name, trainingType(type), date, 60);
+    protected TrainingEntity persistTraining(
+            TraineeEntity trainee,
+            TrainerEntity trainer,
+            String name,
+            String type,
+            LocalDate date
+    ) {
+        TrainingEntity training = new TrainingEntity(
+                trainee,
+                trainer,
+                name,
+                trainingType(type),
+                date,
+                60
+        );
         entityManager.persist(training);
         return training;
     }

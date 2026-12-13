@@ -17,6 +17,6 @@ public interface TrainerDao {
 
     List<Trainer> findAllByUsernames(Collection<String> usernames);
 
-    /** Trainers that are not in the given trainee's list of assigned trainers, ordered by username. */
+    /** Active trainers that are not in the given trainee's list of assigned trainers, ordered by username. */
     List<Trainer> findNotAssignedToTrainee(String traineeUsername, PageQuery page);
 }

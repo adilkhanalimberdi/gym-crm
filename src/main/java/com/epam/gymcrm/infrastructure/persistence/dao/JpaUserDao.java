@@ -1,6 +1,7 @@
 package com.epam.gymcrm.infrastructure.persistence.dao;
 
 import com.epam.gymcrm.dao.UserDao;
+import com.epam.gymcrm.exception.ResourceNotFoundException;
 import com.epam.gymcrm.infrastructure.persistence.entity.UserEntity;
 import com.epam.gymcrm.infrastructure.persistence.mapper.EntityMapper;
 import com.epam.gymcrm.model.User;
@@ -21,6 +22,16 @@ public class JpaUserDao implements UserDao {
 
     public JpaUserDao(EntityMapper mapper) {
         this.mapper = mapper;
+    }
+
+    @Override
+    public User update(User user) {
+        UserEntity entity = entityManager.find(UserEntity.class, user.getId());
+        if (entity == null) {
+            throw new ResourceNotFoundException("User", user.getUsername());
+        }
+        mapper.copyChanges(user, entity);
+        return mapper.toDomain(entity);
     }
 
     @Override

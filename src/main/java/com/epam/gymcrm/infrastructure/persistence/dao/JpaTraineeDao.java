@@ -71,6 +71,28 @@ public class JpaTraineeDao implements TraineeDao {
                 .map(mapper::toDomain);
     }
 
+    @Override
+    public List<Trainee> findAllByTrainer(String trainerUsername) {
+        return entityManager
+                .createQuery("""
+                        select distinct te from TraineeEntity te
+                        join fetch te.user u
+                        left join fetch te.trainers trainer
+                        left join fetch trainer.user
+                        left join fetch trainer.specialization
+                        where exists (
+                            select 1 from te.trainers assigned
+                            where assigned.user.username = :username
+                        )
+                        order by u.username
+                        """, TraineeEntity.class)
+                .setParameter("username", trainerUsername)
+                .getResultList()
+                .stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
     private TraineeEntity findEntity(Trainee trainee) {
         TraineeEntity entity = entityManager.find(TraineeEntity.class, trainee.getId());
         if (entity == null) {

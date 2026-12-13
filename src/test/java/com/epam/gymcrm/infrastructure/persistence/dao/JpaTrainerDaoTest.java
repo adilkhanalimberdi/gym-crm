@@ -30,7 +30,7 @@ class JpaTrainerDaoTest extends PersistenceTest {
     private TrainingTypeDao trainingTypeDao;
 
     private TrainingType domainTrainingType(String name) {
-        return trainingTypeDao.findByName(name).orElseThrow();
+        return trainingTypeDao.findById(trainingType(name).getId()).orElseThrow();
     }
 
     @Test
@@ -94,9 +94,11 @@ class JpaTrainerDaoTest extends PersistenceTest {
     }
 
     @Test
-    void findNotAssignedToTrainee_excludesAssignedTrainers() {
+    void findNotAssignedToTrainee_excludesAssignedAndInactiveTrainers() {
         TraineeEntity trainee = persistTrainee("John", "Smith");
         TrainerEntity assigned = persistTrainer("Anna", "Lee", "Yoga");
+        TrainerEntity inactive = persistTrainer("Paul", "Gray", "Yoga");
+        inactive.getUser().setActive(false);
         persistTrainer("Mark", "Taylor", "Fitness");
         persistTrainer("Olga", "King", "Zumba");
         trainee.replaceTrainers(List.of(assigned));
