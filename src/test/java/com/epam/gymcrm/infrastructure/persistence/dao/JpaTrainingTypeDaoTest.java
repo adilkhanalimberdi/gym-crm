@@ -40,4 +40,9 @@ class JpaTrainingTypeDaoTest extends PersistenceTest {
                 "Resistance"
         ), names);
     }
+
+    @Test
+    void count_returnsNumberOfTrainingTypes() {
+        assertEquals(5L, trainingTypeDao.count());
+    }
 }

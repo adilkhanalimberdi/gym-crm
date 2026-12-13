@@ -5,6 +5,7 @@ import com.epam.gymcrm.dao.TrainerDao;
 import com.epam.gymcrm.dao.UserDao;
 import com.epam.gymcrm.dto.Credentials;
 import com.epam.gymcrm.exception.AuthenticationFailedException;
+import com.epam.gymcrm.metrics.GymCrmMetrics;
 import com.epam.gymcrm.model.Trainee;
 import com.epam.gymcrm.model.Trainer;
 import com.epam.gymcrm.model.User;
@@ -27,17 +28,39 @@ public class AuthenticationService {
     private final UserDao userDao;
     private final TraineeDao traineeDao;
     private final TrainerDao trainerDao;
+    private final GymCrmMetrics metrics;
 
     public User authenticate(Credentials credentials) {
-        return orElseFail(findUser(credentials), credentials);
+        try {
+            User user = orElseFail(findUser(credentials), credentials);
+            metrics.recordSuccessfulAuthentication();
+            return user;
+        } catch (AuthenticationFailedException e) {
+            metrics.recordFailedAuthentication();
+            throw e;
+        }
     }
 
     public Trainee authenticateTrainee(Credentials credentials) {
-        return orElseFail(findTrainee(credentials), credentials);
+        try {
+            Trainee trainee = orElseFail(findTrainee(credentials), credentials);
+            metrics.recordSuccessfulAuthentication();
+            return trainee;
+        } catch (AuthenticationFailedException e) {
+            metrics.recordFailedAuthentication();
+            throw e;
+        }
     }
 
     public Trainer authenticateTrainer(Credentials credentials) {
-        return orElseFail(findTrainer(credentials), credentials);
+        try {
+            Trainer trainer = orElseFail(findTrainer(credentials), credentials);
+            metrics.recordSuccessfulAuthentication();
+            return trainer;
+        } catch (AuthenticationFailedException e) {
+            metrics.recordFailedAuthentication();
+            throw e;
+        }
     }
 
     private Optional<User> findUser(Credentials credentials) {

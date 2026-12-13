@@ -11,4 +11,6 @@ public interface TrainingTypeDao {
     Optional<TrainingType> findById(Long id);
 
     List<TrainingType> findAll();
+
+    long count();
 }

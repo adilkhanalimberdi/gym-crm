@@ -12,6 +12,7 @@ import com.epam.gymcrm.exception.AuthenticationFailedException;
 import com.epam.gymcrm.exception.InvalidRequestException;
 import com.epam.gymcrm.exception.OperationNotAllowedException;
 import com.epam.gymcrm.exception.ResourceNotFoundException;
+import com.epam.gymcrm.metrics.GymCrmMetrics;
 import com.epam.gymcrm.model.Trainee;
 import com.epam.gymcrm.model.Trainer;
 import com.epam.gymcrm.model.Training;
@@ -59,6 +60,8 @@ class TrainingServiceTest {
     private TrainerDao trainerDao;
     @Mock
     private AuthenticationService authenticationService;
+    @Mock
+    private GymCrmMetrics metrics;
     private final TrainingType yoga = new TrainingType(1L, "Yoga");
     @InjectMocks
     private TrainingService service;
@@ -90,6 +93,7 @@ class TrainingServiceTest {
         assertEquals("Morning Yoga", created.getTrainingName());
         assertEquals(DATE, created.getTrainingDate());
         assertEquals(60, created.getDuration());
+        verify(metrics).recordTrainingCreated("Yoga");
     }
 
     @Test
