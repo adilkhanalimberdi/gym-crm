@@ -1,5 +1,6 @@
 package com.epam.gymcrm.service;
 
+import com.epam.gymcrm.dao.UserDao;
 import com.epam.gymcrm.dto.Credentials;
 import com.epam.gymcrm.exception.ConflictException;
 import com.epam.gymcrm.model.User;
@@ -15,11 +16,13 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class UserService {
 
+    private final UserDao userDao;
     private final AuthenticationService authenticationService;
 
     public void changePassword(Credentials credentials, String newPassword) {
         User user = authenticationService.authenticate(credentials);
         user.setPassword(newPassword);
+        userDao.update(user);
         log.info("Changed password of user '{}'", credentials.username());
     }
 
@@ -36,6 +39,7 @@ public class UserService {
             throw new ConflictException("User '" + credentials.username() + "' is already " + state);
         }
         user.setActive(active);
+        userDao.update(user);
         log.info(
                 "User '{}' is now {}",
                 credentials.username(),

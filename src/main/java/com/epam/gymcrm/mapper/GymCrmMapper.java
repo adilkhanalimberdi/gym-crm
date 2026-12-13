@@ -15,6 +15,7 @@ import com.epam.gymcrm.dto.response.TrainingTypeResponse;
 import com.epam.gymcrm.model.Trainee;
 import com.epam.gymcrm.model.Trainer;
 import com.epam.gymcrm.model.Training;
+import com.epam.gymcrm.model.TrainingParticipant;
 import com.epam.gymcrm.model.TrainingType;
 import com.epam.gymcrm.model.User;
 import org.springframework.stereotype.Component;
@@ -141,7 +142,7 @@ public class GymCrmMapper {
                 training.getTrainingDate(),
                 toTrainingTypeResponse(training.getTrainingType()),
                 training.getDuration(),
-                fullName(training.getTrainer().getUser())
+                fullName(training.getTrainer())
         );
     }
 
@@ -151,7 +152,7 @@ public class GymCrmMapper {
                 training.getTrainingDate(),
                 toTrainingTypeResponse(training.getTrainingType()),
                 training.getDuration(),
-                fullName(training.getTrainee().getUser())
+                fullName(training.getTrainee())
         );
     }
 
@@ -168,7 +169,7 @@ public class GymCrmMapper {
         );
     }
 
-    private String fullName(User user) {
-        return user.getFirstName() + " " + user.getLastName();
+    private String fullName(TrainingParticipant participant) {
+        return participant.firstName() + " " + participant.lastName();
     }
 }

@@ -1,6 +1,6 @@
 package com.epam.gymcrm.dto;
 
-import com.epam.gymcrm.exception.AccessDeniedException;
+import com.epam.gymcrm.exception.OperationNotAllowedException;
 import org.springframework.lang.NonNull;
 
 /** Username and password a user authenticates with. */
@@ -12,7 +12,7 @@ public record Credentials(
     /** Guards endpoints that act on one user's own data: the caller has to be that user. */
     public Credentials requireOwner(String owner) {
         if (!username.equals(owner)) {
-            throw new AccessDeniedException("Users can only access their own data");
+            throw new OperationNotAllowedException("Users can only access their own data");
         }
         return this;
     }

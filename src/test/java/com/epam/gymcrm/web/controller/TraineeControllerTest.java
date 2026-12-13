@@ -1,13 +1,14 @@
 package com.epam.gymcrm.web.controller;
 
 import com.epam.gymcrm.dto.Credentials;
+import com.epam.gymcrm.dto.PageQuery;
 import com.epam.gymcrm.dto.TraineeTrainingCriteria;
 import com.epam.gymcrm.dto.request.RegisterTraineeRequest;
 import com.epam.gymcrm.dto.request.UpdateTraineeRequest;
-import com.epam.gymcrm.exception.AccessDeniedException;
 import com.epam.gymcrm.exception.AuthenticationFailedException;
-import com.epam.gymcrm.exception.EntityNotFoundException;
 import com.epam.gymcrm.exception.InvalidRequestException;
+import com.epam.gymcrm.exception.OperationNotAllowedException;
+import com.epam.gymcrm.exception.ResourceNotFoundException;
 import com.epam.gymcrm.model.Trainee;
 import com.epam.gymcrm.model.Trainer;
 import com.epam.gymcrm.service.TraineeService;
@@ -221,7 +222,7 @@ class TraineeControllerTest {
 
     @Test
     void getUnassignedTrainers_returnsTrainers() throws Exception {
-        when(traineeService.getUnassignedTrainers(CREDENTIALS)).thenReturn(List.<Trainer>of(trainer()));
+        when(traineeService.getUnassignedTrainers(CREDENTIALS, PageQuery.firstPage())).thenReturn(List.<Trainer>of(trainer()));
 
         mvc.perform(get("/api/trainees/" + JOHN + "/unassigned-trainers").header("Authorization", AUTH))
                 .andExpect(status().isOk())
@@ -260,7 +261,7 @@ class TraineeControllerTest {
     @Test
     void updateTrainers_isNotFound_forUnknownTrainer() throws Exception {
         when(traineeService.updateTrainers(eq(CREDENTIALS), any()))
-                .thenThrow(new EntityNotFoundException("Trainer", "Ghost.Trainer"));
+                .thenThrow(new ResourceNotFoundException("Trainer", "Ghost.Trainer"));
 
         mvc.perform(put("/api/trainees/" + JOHN + "/trainers").header("Authorization", AUTH)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -272,7 +273,11 @@ class TraineeControllerTest {
     @Test
     void getTrainings_passesFiltersAndReturnsTrainings() throws Exception {
         Trainee trainee = trainee();
-        when(trainingService.getTraineeTrainings(eq(CREDENTIALS), any(TraineeTrainingCriteria.class)))
+        when(trainingService.getTraineeTrainings(
+                eq(CREDENTIALS),
+                any(TraineeTrainingCriteria.class),
+                eq(PageQuery.firstPage())
+        ))
                 .thenReturn(List.of(training(trainee, trainer())));
 
         mvc.perform(get("/api/trainees/" + JOHN + "/trainings").header("Authorization", AUTH)
@@ -285,21 +290,16 @@ class TraineeControllerTest {
                 .andExpect(jsonPath("$[0].trainingDuration").value(60))
                 .andExpect(jsonPath("$[0].trainerName").value("Anna Lee"));
 
-        verify(trainingService).getTraineeTrainings(CREDENTIALS,
+        verify(trainingService).getTraineeTrainings(
+                CREDENTIALS,
                 new TraineeTrainingCriteria(
-                        LocalDate.of(
-                                2026,
-                                11,
-                                1
-                        ),
-                        LocalDate.of(
-                                2026,
-                                11,
-                                30
-                        ),
+                        LocalDate.of(2026, 11, 1),
+                        LocalDate.of(2026, 11, 30),
                         "Anna",
                         "Yoga"
-                ));
+                ),
+                PageQuery.firstPage()
+        );
     }
 
     @Test
@@ -308,7 +308,11 @@ class TraineeControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isEmpty());
 
-        verify(trainingService).getTraineeTrainings(CREDENTIALS, TraineeTrainingCriteria.none());
+        verify(trainingService).getTraineeTrainings(
+                CREDENTIALS,
+                TraineeTrainingCriteria.none(),
+                PageQuery.firstPage()
+        );
     }
 
     @Test
@@ -321,7 +325,7 @@ class TraineeControllerTest {
 
     @Test
     void getTrainings_rejectsInvertedPeriod() throws Exception {
-        when(trainingService.getTraineeTrainings(eq(CREDENTIALS), any()))
+        when(trainingService.getTraineeTrainings(eq(CREDENTIALS), any(), eq(PageQuery.firstPage())))
                 .thenThrow(new InvalidRequestException("From date must not be after to date"));
 
         mvc.perform(get("/api/trainees/" + JOHN + "/trainings").header("Authorization", AUTH)
@@ -340,7 +344,7 @@ class TraineeControllerTest {
 
     @Test
     void accessDeniedFromService_isForbidden() throws Exception {
-        when(traineeService.getProfile(any())).thenThrow(new AccessDeniedException("nope"));
+        when(traineeService.getProfile(any())).thenThrow(new OperationNotAllowedException("nope"));
 
         mvc.perform(get("/api/trainees/" + JOHN).header("Authorization", AUTH))
                 .andExpect(status().isForbidden());

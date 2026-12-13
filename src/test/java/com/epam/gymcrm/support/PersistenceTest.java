@@ -1,12 +1,14 @@
 package com.epam.gymcrm.support;
 
-import com.epam.gymcrm.model.Trainee;
-import com.epam.gymcrm.model.Trainer;
-import com.epam.gymcrm.model.Training;
-import com.epam.gymcrm.model.TrainingType;
-import com.epam.gymcrm.model.User;
+import com.epam.gymcrm.infrastructure.persistence.entity.TraineeEntity;
+import com.epam.gymcrm.infrastructure.persistence.entity.TrainerEntity;
+import com.epam.gymcrm.infrastructure.persistence.entity.TrainingEntity;
+import com.epam.gymcrm.infrastructure.persistence.entity.TrainingTypeEntity;
+import com.epam.gymcrm.infrastructure.persistence.entity.UserEntity;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,56 +35,53 @@ public abstract class PersistenceTest {
         return entityManager.createQuery(jpql, Long.class).getSingleResult();
     }
 
-    protected TrainingType trainingType(String name) {
-        return entityManager.createQuery("select t from TrainingType t where t.name = :name", TrainingType.class)
+    /** Runs the action and returns how many SQL statements it sent; call flushAndClear() first. */
+    protected long countStatements(Runnable action) {
+        Statistics statistics = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+        try {
+            action.run();
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
+    }
+
+    protected TrainingTypeEntity trainingType(String name) {
+        return entityManager.createQuery("select t from TrainingTypeEntity t where t.name = :name", TrainingTypeEntity.class)
                 .setParameter("name", name)
                 .getSingleResult();
     }
 
-    protected Trainee persistTrainee(String firstName, String lastName) {
-        User user = new User(
-                firstName,
-                lastName,
-                firstName + "." + lastName,
-                "secret"
-        );
-        Trainee trainee = new Trainee(
-                user,
-                LocalDate.of(
-                        1990,
-                        1,
-                        1
-                ),
+    protected TraineeEntity persistTrainee(String firstName, String lastName) {
+        TraineeEntity trainee = new TraineeEntity(
+                newUser(firstName, lastName),
+                LocalDate.of(1990, 1, 1),
                 "Main Street"
         );
         entityManager.persist(trainee);
         return trainee;
     }
 
-    protected Trainer persistTrainer(
+    protected TrainerEntity persistTrainer(
             String firstName,
             String lastName,
             String specialization
     ) {
-        User user = new User(
-                firstName,
-                lastName,
-                firstName + "." + lastName,
-                "secret"
-        );
-        Trainer trainer = new Trainer(user, trainingType(specialization));
+        TrainerEntity trainer = new TrainerEntity(newUser(firstName, lastName), trainingType(specialization));
         entityManager.persist(trainer);
         return trainer;
     }
 
-    protected Training persistTraining(
-            Trainee trainee,
-            Trainer trainer,
+    protected TrainingEntity persistTraining(
+            TraineeEntity trainee,
+            TrainerEntity trainer,
             String name,
             String type,
             LocalDate date
     ) {
-        Training training = new Training(
+        TrainingEntity training = new TrainingEntity(
                 trainee,
                 trainer,
                 name,
@@ -92,5 +91,9 @@ public abstract class PersistenceTest {
         );
         entityManager.persist(training);
         return training;
+    }
+
+    private UserEntity newUser(String firstName, String lastName) {
+        return new UserEntity(firstName, lastName, firstName + "." + lastName, "secret", true);
     }
 }

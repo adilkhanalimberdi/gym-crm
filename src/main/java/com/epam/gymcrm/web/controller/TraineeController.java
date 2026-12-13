@@ -1,6 +1,7 @@
 package com.epam.gymcrm.web.controller;
 
 import com.epam.gymcrm.dto.Credentials;
+import com.epam.gymcrm.dto.PageQuery;
 import com.epam.gymcrm.dto.TraineeTrainingCriteria;
 import com.epam.gymcrm.dto.request.RegisterTraineeRequest;
 import com.epam.gymcrm.dto.request.TrainerUsername;
@@ -105,9 +106,16 @@ public class TraineeController {
             description = "Safe and idempotent. The trainers are ordered by username.")
     @ApiResponse(responseCode = "401", description = "Missing or wrong credentials")
     @ApiResponse(responseCode = "403", description = "The profile belongs to another user")
-    public ResponseEntity<List<TrainerSummary>> getUnassignedTrainers(@PathVariable String username,
-                                                                      Credentials credentials) {
-        var trainers = traineeService.getUnassignedTrainers(credentials.requireOwner(username));
+    public ResponseEntity<List<TrainerSummary>> getUnassignedTrainers(
+            @PathVariable String username,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            Credentials credentials
+    ) {
+        var trainers = traineeService.getUnassignedTrainers(
+                credentials.requireOwner(username),
+                new PageQuery(page, size)
+        );
         return ResponseEntity.ok(mapper.toTrainerSummaries(trainers));
     }
 
@@ -150,6 +158,8 @@ public class TraineeController {
             @RequestParam(required = false) String trainerName,
             @Parameter(description = "Name of the training type")
             @RequestParam(required = false) String trainingType,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
             Credentials credentials
     ) {
         var criteria = new TraineeTrainingCriteria(
@@ -159,7 +169,11 @@ public class TraineeController {
                 trainingType
         );
         List<TraineeTrainingResponse> trainings = trainingService
-                .getTraineeTrainings(credentials.requireOwner(username), criteria)
+                .getTraineeTrainings(
+                        credentials.requireOwner(username),
+                        criteria,
+                        new PageQuery(page, size)
+                )
                 .stream()
                 .map(mapper::toTraineeTrainingResponse)
                 .toList();

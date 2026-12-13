@@ -1,6 +1,6 @@
 package com.epam.gymcrm.dto;
 
-import com.epam.gymcrm.exception.AccessDeniedException;
+import com.epam.gymcrm.exception.OperationNotAllowedException;
 import com.epam.gymcrm.model.Trainee;
 import com.epam.gymcrm.model.User;
 import org.junit.jupiter.api.Test;
@@ -32,7 +32,7 @@ class CredentialsTest {
     void requireOwner_isDenied_forSomeoneElsesUsername() {
         Credentials credentials = new Credentials("John.Smith", "pw");
 
-        assertThrows(AccessDeniedException.class, () -> credentials.requireOwner("Anna.Lee"));
+        assertThrows(OperationNotAllowedException.class, () -> credentials.requireOwner("Anna.Lee"));
     }
 
     @Test
