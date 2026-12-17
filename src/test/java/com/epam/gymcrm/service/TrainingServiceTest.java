@@ -18,6 +18,9 @@ import com.epam.gymcrm.model.Trainer;
 import com.epam.gymcrm.model.Training;
 import com.epam.gymcrm.model.TrainingType;
 import com.epam.gymcrm.model.User;
+import com.epam.gymcrm.workload.TrainerWorkloadNotifier;
+import com.epam.gymcrm.workload.TrainerWorkloadRequest;
+import com.epam.gymcrm.workload.WorkloadActionType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -62,6 +65,8 @@ class TrainingServiceTest {
     private AuthenticationService authenticationService;
     @Mock
     private GymCrmMetrics metrics;
+    @Mock
+    private TrainerWorkloadNotifier workloadNotifier;
     private final TrainingType yoga = new TrainingType(1L, "Yoga");
     @InjectMocks
     private TrainingService service;
@@ -94,6 +99,9 @@ class TrainingServiceTest {
         assertEquals(DATE, created.getTrainingDate());
         assertEquals(60, created.getDuration());
         verify(metrics).recordTrainingCreated("Yoga");
+        verify(workloadNotifier).notifyWorkload(new TrainerWorkloadRequest(
+                "Anna.Lee", "Anna", "Lee", true, DATE, 60, WorkloadActionType.ADD
+        ));
     }
 
     @Test

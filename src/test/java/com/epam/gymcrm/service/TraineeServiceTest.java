@@ -2,6 +2,7 @@ package com.epam.gymcrm.service;
 
 import com.epam.gymcrm.dao.TraineeDao;
 import com.epam.gymcrm.dao.TrainerDao;
+import com.epam.gymcrm.dao.TrainingDao;
 import com.epam.gymcrm.dto.Credentials;
 import com.epam.gymcrm.dto.PageQuery;
 import com.epam.gymcrm.dto.request.RegisterTraineeRequest;
@@ -12,8 +13,12 @@ import com.epam.gymcrm.mapper.GymCrmMapper;
 import com.epam.gymcrm.metrics.GymCrmMetrics;
 import com.epam.gymcrm.model.Trainee;
 import com.epam.gymcrm.model.Trainer;
+import com.epam.gymcrm.model.Training;
 import com.epam.gymcrm.model.TrainingType;
 import com.epam.gymcrm.model.User;
+import com.epam.gymcrm.workload.TrainerWorkloadNotifier;
+import com.epam.gymcrm.workload.TrainerWorkloadRequest;
+import com.epam.gymcrm.workload.WorkloadActionType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,6 +49,8 @@ class TraineeServiceTest {
     @Mock
     private TrainerDao trainerDao;
     @Mock
+    private TrainingDao trainingDao;
+    @Mock
     private AuthenticationService authenticationService;
     @Mock
     private UsernameGenerator usernameGenerator;
@@ -53,6 +60,8 @@ class TraineeServiceTest {
     private GymCrmMapper mapper = new GymCrmMapper();
     @Mock
     private GymCrmMetrics metrics;
+    @Mock
+    private TrainerWorkloadNotifier workloadNotifier;
     @InjectMocks
     private TraineeService service;
 
@@ -129,12 +138,28 @@ class TraineeServiceTest {
     }
 
     @Test
-    void delete_removesAuthenticatedTrainee() {
+    void delete_removesAuthenticatedTraineeAndNotifiesWorkloadForDeletedTrainings() {
+        Trainer anna = trainerWithUsername("Anna.Lee");
+        LocalDate trainingDate = LocalDate.of(2026, 4, 15);
+        Training training = new Training(
+                10L,
+                trainee.toParticipant(),
+                anna.toParticipant(),
+                "Morning Yoga",
+                new TrainingType(1L, "Yoga"),
+                trainingDate,
+                45
+        );
         when(authenticationService.authenticateTrainee(CREDENTIALS)).thenReturn(trainee);
+        when(trainingDao.findAllByTraineeUsername("John.Smith")).thenReturn(List.of(training));
+        when(trainerDao.findAllByUsernames(any())).thenReturn(List.of(anna));
 
         service.delete(CREDENTIALS);
 
         verify(traineeDao).delete(trainee);
+        verify(workloadNotifier).notifyWorkload(new TrainerWorkloadRequest(
+                "Anna.Lee", "T", "T", true, trainingDate, 45, WorkloadActionType.DELETE
+        ));
     }
 
     @Test

@@ -15,6 +15,8 @@ import com.epam.gymcrm.metrics.GymCrmMetrics;
 import com.epam.gymcrm.model.Trainee;
 import com.epam.gymcrm.model.Trainer;
 import com.epam.gymcrm.model.Training;
+import com.epam.gymcrm.workload.TrainerWorkloadNotifier;
+import com.epam.gymcrm.workload.TrainerWorkloadRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -35,6 +37,7 @@ public class TrainingService {
     private final TrainerDao trainerDao;
     private final AuthenticationService authenticationService;
     private final GymCrmMetrics metrics;
+    private final TrainerWorkloadNotifier workloadNotifier;
 
     /** The caller has to be the trainee or the trainer of the new training. */
     public Training addTraining(Credentials credentials, AddTrainingRequest request) {
@@ -59,6 +62,7 @@ public class TrainingService {
         );
         Training created = trainingDao.save(training);
         metrics.recordTrainingCreated(trainer.getSpecialization().getName());
+        workloadNotifier.notifyWorkload(TrainerWorkloadRequest.forAdd(trainer, created));
         log.info(
                 "Added training '{}' for trainee '{}' with trainer '{}'",
                 request.trainingName(),
