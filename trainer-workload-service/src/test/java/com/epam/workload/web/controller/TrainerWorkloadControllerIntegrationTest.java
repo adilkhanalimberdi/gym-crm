@@ -106,6 +106,13 @@ class TrainerWorkloadControllerIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, bearerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.trainingSummaryDuration").value(90));
+
+        mockMvc.perform(get("/api/v1/workloads/search")
+                        .param("firstName", "Anna")
+                        .param("lastName", "Lee")
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].trainerUsername").value("Anna.Lee"));
     }
 
     @Test

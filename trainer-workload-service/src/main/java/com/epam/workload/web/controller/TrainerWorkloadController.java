@@ -36,6 +36,17 @@ public class TrainerWorkloadController {
         return ResponseEntity.ok().build();
     }
 
+    @GetMapping("/search")
+    @Operation(summary = "Search trainer workload summaries by first name and last name (indexed query)")
+    @ApiResponse(responseCode = "200", description = "Matching trainer summaries returned")
+    @ApiResponse(responseCode = "400", description = "Missing or blank name parameters")
+    public ResponseEntity<java.util.List<TrainerWorkloadResponse>> searchByName(
+            @RequestParam String firstName,
+            @RequestParam String lastName
+    ) {
+        return ResponseEntity.ok(workloadService.searchByName(firstName, lastName));
+    }
+
     @GetMapping("/{trainerUsername}")
     @Operation(summary = "Retrieve full yearly/monthly workload summary for a trainer")
     @ApiResponse(responseCode = "200", description = "Trainer workload summary returned")
