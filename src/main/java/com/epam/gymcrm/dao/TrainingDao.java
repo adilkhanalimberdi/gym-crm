@@ -13,5 +13,7 @@ public interface TrainingDao {
 
     List<Training> findByTrainee(String traineeUsername, TraineeTrainingCriteria criteria, PageQuery page);
 
+    List<Training> findAllByTraineeUsername(String traineeUsername);
+
     List<Training> findByTrainer(String trainerUsername, TrainerTrainingCriteria criteria, PageQuery page);
 }

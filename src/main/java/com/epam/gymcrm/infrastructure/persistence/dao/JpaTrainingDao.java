@@ -77,6 +77,25 @@ public class JpaTrainingDao implements TrainingDao {
     }
 
     @Override
+    public List<Training> findAllByTraineeUsername(String traineeUsername) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<TrainingEntity> query = cb.createQuery(TrainingEntity.class);
+        Root<TrainingEntity> training = query.from(TrainingEntity.class);
+        fetchTrainerUser(training);
+        Join<TraineeEntity, UserEntity> traineeUser = fetchTraineeUser(training);
+        fetchJoin(training, "trainingType");
+
+        query.select(training)
+                .where(cb.equal(traineeUser.<String>get("username"), traineeUsername))
+                .orderBy(cb.asc(training.get("trainingDate")), cb.asc(training.get("id")));
+        return entityManager.createQuery(query)
+                .getResultList()
+                .stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
     public List<Training> findByTrainer(String trainerUsername, TrainerTrainingCriteria criteria, PageQuery page) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<TrainingEntity> query = cb.createQuery(TrainingEntity.class);

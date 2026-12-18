@@ -2,6 +2,7 @@ package com.epam.gymcrm.service;
 
 import com.epam.gymcrm.dao.TraineeDao;
 import com.epam.gymcrm.dao.TrainerDao;
+import com.epam.gymcrm.dao.TrainingDao;
 import com.epam.gymcrm.dto.Credentials;
 import com.epam.gymcrm.dto.PageQuery;
 import com.epam.gymcrm.dto.request.RegisterTraineeRequest;
@@ -11,6 +12,9 @@ import com.epam.gymcrm.mapper.GymCrmMapper;
 import com.epam.gymcrm.metrics.GymCrmMetrics;
 import com.epam.gymcrm.model.Trainee;
 import com.epam.gymcrm.model.Trainer;
+import com.epam.gymcrm.model.Training;
+import com.epam.gymcrm.workload.TrainerWorkloadNotifier;
+import com.epam.gymcrm.workload.TrainerWorkloadRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -19,7 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Trainee use cases. Except for {@link #create}, every method first authenticates the caller and then
@@ -34,11 +40,13 @@ public class TraineeService {
 
     private final TraineeDao traineeDao;
     private final TrainerDao trainerDao;
+    private final TrainingDao trainingDao;
     private final AuthenticationService authenticationService;
     private final UsernameGenerator usernameGenerator;
     private final PasswordGenerator passwordGenerator;
     private final GymCrmMapper mapper;
     private final GymCrmMetrics metrics;
+    private final TrainerWorkloadNotifier workloadNotifier;
 
     public Trainee create(RegisterTraineeRequest request) {
         Credentials generated = new Credentials(
@@ -72,8 +80,32 @@ public class TraineeService {
     /** Hard delete; the user record and all trainings of the trainee are removed with it. */
     public void delete(Credentials credentials) {
         Trainee trainee = authenticationService.authenticateTrainee(credentials);
+        List<Training> deletedTrainings = trainingDao.findAllByTraineeUsername(trainee.getUser().getUsername());
         traineeDao.delete(trainee);
-        log.info("Deleted trainee profile '{}' together with its trainings", credentials.username());
+        notifyDeletedTrainings(deletedTrainings);
+        log.info(
+                "Deleted trainee profile '{}' together with {} training(s)",
+                credentials.username(),
+                deletedTrainings.size()
+        );
+    }
+
+    private void notifyDeletedTrainings(List<Training> deletedTrainings) {
+        if (deletedTrainings == null || deletedTrainings.isEmpty()) {
+            return;
+        }
+        Set<String> trainerUsernames = deletedTrainings.stream()
+                .map(training -> training.getTrainer().username())
+                .collect(Collectors.toSet());
+        Map<String, Boolean> activeByUsername = trainerDao.findAllByUsernames(trainerUsernames).stream()
+                .collect(Collectors.toMap(
+                        trainer -> trainer.getUser().getUsername(),
+                        trainer -> trainer.getUser().isActive()
+                ));
+        for (Training training : deletedTrainings) {
+            boolean trainerActive = activeByUsername.getOrDefault(training.getTrainer().username(), true);
+            workloadNotifier.notifyWorkload(TrainerWorkloadRequest.forDelete(training, trainerActive));
+        }
     }
 
     @Transactional(readOnly = true)
