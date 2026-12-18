@@ -4,13 +4,16 @@ import com.epam.workload.dto.ActionType;
 import com.epam.workload.dto.TrainerWorkloadRequest;
 import com.epam.workload.model.TrainerWorkload;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Repository
+@ConditionalOnProperty(name = "workload.storage.mode", havingValue = "memory")
 public class InMemoryTrainerWorkloadRepository implements TrainerWorkloadRepository {
 
     private final ConcurrentHashMap<String, TrainerWorkload> storage = new ConcurrentHashMap<>();
@@ -56,6 +59,14 @@ public class InMemoryTrainerWorkloadRepository implements TrainerWorkloadReposit
     @Override
     public Optional<TrainerWorkload> findByUsername(String trainerUsername) {
         return Optional.ofNullable(storage.get(trainerUsername));
+    }
+
+    @Override
+    public List<TrainerWorkload> findByFirstNameAndLastName(String firstName, String lastName) {
+        return storage.values().stream()
+                .filter(w -> w.getTrainerFirstName().equalsIgnoreCase(firstName)
+                        && w.getTrainerLastName().equalsIgnoreCase(lastName))
+                .toList();
     }
 
     @Override

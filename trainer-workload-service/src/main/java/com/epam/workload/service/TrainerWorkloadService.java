@@ -60,6 +60,16 @@ public class TrainerWorkloadService {
         return new MonthlyWorkloadResponse(trainerUsername, year, month, duration);
     }
 
+    public List<TrainerWorkloadResponse> searchByName(String firstName, String lastName) {
+        if (firstName == null || firstName.isBlank() || lastName == null || lastName.isBlank()) {
+            throw new IllegalArgumentException("Both firstName and lastName must be provided");
+        }
+        log.debug("Searching trainer workloads by firstName='{}', lastName='{}'", firstName, lastName);
+        return repository.findByFirstNameAndLastName(firstName.trim(), lastName.trim()).stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
     private TrainerWorkloadResponse toResponse(TrainerWorkload workload) {
         List<YearSummary> years = workload.getYearlyWorkloads().entrySet().stream()
                 .map(yearEntry -> new YearSummary(
