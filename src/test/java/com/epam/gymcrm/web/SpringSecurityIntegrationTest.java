@@ -13,6 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static com.epam.gymcrm.web.support.TestData.bearer;
 import static org.hamcrest.Matchers.containsString;
@@ -40,6 +41,8 @@ class SpringSecurityIntegrationTest {
     private UserDao userDao;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @Test
     void registrationStoresSaltedBcryptHash_andIssuesWorkingBearerJwt() throws Exception {
@@ -55,7 +58,9 @@ class SpringSecurityIntegrationTest {
         String rawPassword = created.get("password").asText();
         String token = created.get("token").asText();
 
-        User persisted = userDao.findByUsername(username).orElseThrow();
+        User persisted = transactionTemplate.execute(
+                status -> userDao.findByUsername(username).orElseThrow()
+        );
         assertNotEquals(rawPassword, persisted.getPassword());
         assertTrue(persisted.getPassword().startsWith("$2a$") || persisted.getPassword().startsWith("$2b$"));
         assertTrue(passwordEncoder.matches(rawPassword, persisted.getPassword()));
