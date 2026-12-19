@@ -1,33 +1,32 @@
 package com.epam.gymcrm.web.controller;
 
-import com.epam.gymcrm.dto.Credentials;
+import com.epam.gymcrm.dto.CreatedProfile;
 import com.epam.gymcrm.dto.PageQuery;
 import com.epam.gymcrm.dto.TraineeTrainingCriteria;
 import com.epam.gymcrm.dto.request.RegisterTraineeRequest;
 import com.epam.gymcrm.dto.request.UpdateTraineeRequest;
-import com.epam.gymcrm.exception.AuthenticationFailedException;
 import com.epam.gymcrm.exception.InvalidRequestException;
 import com.epam.gymcrm.exception.OperationNotAllowedException;
 import com.epam.gymcrm.exception.ResourceNotFoundException;
+import com.epam.gymcrm.mapper.GymCrmMapper;
 import com.epam.gymcrm.model.Trainee;
 import com.epam.gymcrm.model.Trainer;
 import com.epam.gymcrm.service.TraineeService;
 import com.epam.gymcrm.service.TrainingService;
-import com.epam.gymcrm.mapper.GymCrmMapper;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDate;
 import java.util.List;
 
 import static com.epam.gymcrm.web.support.TestData.ANNA;
 import static com.epam.gymcrm.web.support.TestData.JOHN;
-import static com.epam.gymcrm.web.support.TestData.basic;
+import static com.epam.gymcrm.web.support.TestData.SAMPLE_TOKEN;
 import static com.epam.gymcrm.web.support.TestData.trainee;
 import static com.epam.gymcrm.web.support.TestData.trainer;
 import static com.epam.gymcrm.web.support.TestData.training;
@@ -46,21 +45,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(TraineeController.class)
 @Import(GymCrmMapper.class)
-class TraineeControllerTest {
+class TraineeControllerTest extends SecuredWebMvcTest {
 
-    private static final Credentials CREDENTIALS = new Credentials(JOHN, "secret");
-    private static final String AUTH = basic(JOHN, "secret");
-
-    @Autowired
-    private MockMvc mvc;
     @MockitoBean
     private TraineeService traineeService;
     @MockitoBean
     private TrainingService trainingService;
 
     @Test
-    void register_returnsGeneratedCredentials() throws Exception {
-        when(traineeService.create(any(RegisterTraineeRequest.class))).thenReturn(trainee());
+    void register_isPublic_andReturnsGeneratedCredentialsAndBearerJwt() throws Exception {
+        when(traineeService.create(any(RegisterTraineeRequest.class)))
+                .thenReturn(new CreatedProfile<>(trainee(), "secret", SAMPLE_TOKEN));
 
         mvc.perform(post("/api/trainees").contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -68,24 +63,23 @@ class TraineeControllerTest {
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "/api/trainees/John.Smith"))
+                .andExpect(header().string(HttpHeaders.AUTHORIZATION, "Bearer " + SAMPLE_TOKEN))
                 .andExpect(jsonPath("$.username").value(JOHN))
-                .andExpect(jsonPath("$.password").value("secret"));
+                .andExpect(jsonPath("$.password").value("secret"))
+                .andExpect(jsonPath("$.token").value(SAMPLE_TOKEN));
 
         verify(traineeService).create(new RegisterTraineeRequest(
                 "John",
                 "Smith",
-                LocalDate.of(
-                        1992,
-                        7,
-                        20
-                ),
+                LocalDate.of(1992, 7, 20),
                 "7 River Road"
         ));
     }
 
     @Test
     void register_acceptsMissingOptionalFields() throws Exception {
-        when(traineeService.create(any(RegisterTraineeRequest.class))).thenReturn(trainee());
+        when(traineeService.create(any(RegisterTraineeRequest.class)))
+                .thenReturn(new CreatedProfile<>(trainee(), "secret", SAMPLE_TOKEN));
 
         mvc.perform(post("/api/trainees").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"firstName\":\"John\",\"lastName\":\"Smith\"}"))
@@ -120,12 +114,13 @@ class TraineeControllerTest {
     }
 
     @Test
+    @WithMockUser(username = JOHN, roles = "TRAINEE")
     void getProfile_returnsProfileWithTrainers() throws Exception {
         Trainee trainee = trainee();
         trainee.replaceTrainers(List.of(trainer()));
-        when(traineeService.getProfile(CREDENTIALS)).thenReturn(trainee);
+        when(traineeService.getProfile(JOHN)).thenReturn(trainee);
 
-        mvc.perform(get("/api/trainees/" + JOHN).header("Authorization", AUTH))
+        mvc.perform(get("/api/trainees/" + JOHN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value(JOHN))
                 .andExpect(jsonPath("$.firstName").value("John"))
@@ -138,36 +133,27 @@ class TraineeControllerTest {
     }
 
     @Test
-    void getProfile_requiresCredentials() throws Exception {
+    void getProfile_requiresAuthentication() throws Exception {
         mvc.perform(get("/api/trainees/" + JOHN))
                 .andExpect(status().isUnauthorized())
-                .andExpect(header().string("WWW-Authenticate", "Basic realm=\"gym-crm\""))
-                .andExpect(jsonPath("$.message").value("Invalid username or password"));
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer realm=\"gym-crm\""))
+                .andExpect(jsonPath("$.status").value(401));
 
         verifyNoInteractions(traineeService);
     }
 
     @Test
-    void getProfile_rejectsMalformedAuthorizationHeaders() throws Exception {
-        mvc.perform(get("/api/trainees/" + JOHN).header("Authorization", "Bearer abc"))
+    void getProfile_rejectsNonBearerOrInvalidAuthorizationHeaders() throws Exception {
+        mvc.perform(get("/api/trainees/" + JOHN).header(HttpHeaders.AUTHORIZATION, "Basic dXNlcjpwdw=="))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/trainees/" + JOHN).header("Authorization", "Basic !!!not-base64"))
-                .andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/trainees/" + JOHN).header("Authorization", "Basic bm9jb2xvbg=="))
+        mvc.perform(get("/api/trainees/" + JOHN).header(HttpHeaders.AUTHORIZATION, "Bearer invalid"))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
-    void getProfile_isUnauthorized_whenPasswordIsWrong() throws Exception {
-        when(traineeService.getProfile(any())).thenThrow(new AuthenticationFailedException());
-
-        mvc.perform(get("/api/trainees/" + JOHN).header("Authorization", basic(JOHN, "wrong")))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
+    @WithMockUser(username = JOHN, roles = "TRAINEE")
     void getProfile_isForbidden_forSomeoneElsesProfile() throws Exception {
-        mvc.perform(get("/api/trainees/Kate.Brown").header("Authorization", AUTH))
+        mvc.perform(get("/api/trainees/Kate.Brown"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.status").value(403));
 
@@ -175,12 +161,13 @@ class TraineeControllerTest {
     }
 
     @Test
+    @WithMockUser(username = JOHN, roles = "TRAINEE")
     void update_returnsUpdatedProfile() throws Exception {
         Trainee updated = trainee();
         updated.getUser().setActive(false);
-        when(traineeService.update(eq(CREDENTIALS), any(UpdateTraineeRequest.class))).thenReturn(updated);
+        when(traineeService.update(eq(JOHN), any(UpdateTraineeRequest.class))).thenReturn(updated);
 
-        mvc.perform(put("/api/trainees/" + JOHN).header("Authorization", AUTH)
+        mvc.perform(put("/api/trainees/" + JOHN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"firstName":"John","lastName":"Smith","dateOfBirth":"1992-07-20","address":"7 River Road","isActive":false}
@@ -189,23 +176,14 @@ class TraineeControllerTest {
                 .andExpect(jsonPath("$.isActive").value(false))
                 .andExpect(jsonPath("$.trainers").isEmpty());
 
-        verify(traineeService).update(CREDENTIALS,
-                new UpdateTraineeRequest(
-                        "John",
-                        "Smith",
-                        LocalDate.of(
-                                1992,
-                                7,
-                                20
-                        ),
-                        "7 River Road",
-                        false
-                ));
+        verify(traineeService).update(JOHN,
+                new UpdateTraineeRequest("John", "Smith", LocalDate.of(1992, 7, 20), "7 River Road", false));
     }
 
     @Test
+    @WithMockUser(username = JOHN, roles = "TRAINEE")
     void update_requiresIsActive() throws Exception {
-        mvc.perform(put("/api/trainees/" + JOHN).header("Authorization", AUTH)
+        mvc.perform(put("/api/trainees/" + JOHN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"firstName\":\"John\",\"lastName\":\"Smith\"}"))
                 .andExpect(status().isBadRequest())
@@ -213,18 +191,20 @@ class TraineeControllerTest {
     }
 
     @Test
+    @WithMockUser(username = JOHN, roles = "TRAINEE")
     void delete_removesProfile() throws Exception {
-        mvc.perform(delete("/api/trainees/" + JOHN).header("Authorization", AUTH))
+        mvc.perform(delete("/api/trainees/" + JOHN))
                 .andExpect(status().isOk());
 
-        verify(traineeService).delete(CREDENTIALS);
+        verify(traineeService).delete(JOHN);
     }
 
     @Test
+    @WithMockUser(username = JOHN, roles = "TRAINEE")
     void getUnassignedTrainers_returnsTrainers() throws Exception {
-        when(traineeService.getUnassignedTrainers(CREDENTIALS, PageQuery.firstPage())).thenReturn(List.<Trainer>of(trainer()));
+        when(traineeService.getUnassignedTrainers(JOHN, PageQuery.firstPage())).thenReturn(List.<Trainer>of(trainer()));
 
-        mvc.perform(get("/api/trainees/" + JOHN + "/unassigned-trainers").header("Authorization", AUTH))
+        mvc.perform(get("/api/trainees/" + JOHN + "/unassigned-trainers"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].username").value(ANNA))
                 .andExpect(jsonPath("$[0].firstName").value("Anna"))
@@ -232,26 +212,28 @@ class TraineeControllerTest {
     }
 
     @Test
+    @WithMockUser(username = JOHN, roles = "TRAINEE")
     void updateTrainers_returnsNewTrainerList() throws Exception {
         Trainee trainee = trainee();
         trainee.replaceTrainers(List.of(trainer()));
-        when(traineeService.updateTrainers(eq(CREDENTIALS), any())).thenReturn(trainee);
+        when(traineeService.updateTrainers(eq(JOHN), any())).thenReturn(trainee);
 
-        mvc.perform(put("/api/trainees/" + JOHN + "/trainers").header("Authorization", AUTH)
+        mvc.perform(put("/api/trainees/" + JOHN + "/trainers")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"trainers\":[{\"username\":\"Anna.Lee\"}]}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].username").value(ANNA));
 
-        verify(traineeService).updateTrainers(CREDENTIALS, List.of(ANNA));
+        verify(traineeService).updateTrainers(JOHN, List.of(ANNA));
     }
 
     @Test
+    @WithMockUser(username = JOHN, roles = "TRAINEE")
     void updateTrainers_requiresTrainerList() throws Exception {
-        mvc.perform(put("/api/trainees/" + JOHN + "/trainers").header("Authorization", AUTH)
+        mvc.perform(put("/api/trainees/" + JOHN + "/trainers")
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest());
-        mvc.perform(put("/api/trainees/" + JOHN + "/trainers").header("Authorization", AUTH)
+        mvc.perform(put("/api/trainees/" + JOHN + "/trainers")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"trainers\":[{\"username\":\"\"}]}"))
                 .andExpect(status().isBadRequest());
 
@@ -259,11 +241,12 @@ class TraineeControllerTest {
     }
 
     @Test
+    @WithMockUser(username = JOHN, roles = "TRAINEE")
     void updateTrainers_isNotFound_forUnknownTrainer() throws Exception {
-        when(traineeService.updateTrainers(eq(CREDENTIALS), any()))
+        when(traineeService.updateTrainers(eq(JOHN), any()))
                 .thenThrow(new ResourceNotFoundException("Trainer", "Ghost.Trainer"));
 
-        mvc.perform(put("/api/trainees/" + JOHN + "/trainers").header("Authorization", AUTH)
+        mvc.perform(put("/api/trainees/" + JOHN + "/trainers")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"trainers\":[{\"username\":\"Ghost.Trainer\"}]}"))
                 .andExpect(status().isNotFound())
@@ -271,16 +254,17 @@ class TraineeControllerTest {
     }
 
     @Test
+    @WithMockUser(username = JOHN, roles = "TRAINEE")
     void getTrainings_passesFiltersAndReturnsTrainings() throws Exception {
         Trainee trainee = trainee();
         when(trainingService.getTraineeTrainings(
-                eq(CREDENTIALS),
+                eq(JOHN),
                 any(TraineeTrainingCriteria.class),
                 eq(PageQuery.firstPage())
         ))
                 .thenReturn(List.of(training(trainee, trainer())));
 
-        mvc.perform(get("/api/trainees/" + JOHN + "/trainings").header("Authorization", AUTH)
+        mvc.perform(get("/api/trainees/" + JOHN + "/trainings")
                         .param("periodFrom", "2026-11-01").param("periodTo", "2026-11-30")
                         .param("trainerName", "Anna").param("trainingType", "Yoga"))
                 .andExpect(status().isOk())
@@ -291,7 +275,7 @@ class TraineeControllerTest {
                 .andExpect(jsonPath("$[0].trainerName").value("Anna Lee"));
 
         verify(trainingService).getTraineeTrainings(
-                CREDENTIALS,
+                JOHN,
                 new TraineeTrainingCriteria(
                         LocalDate.of(2026, 11, 1),
                         LocalDate.of(2026, 11, 30),
@@ -303,54 +287,56 @@ class TraineeControllerTest {
     }
 
     @Test
+    @WithMockUser(username = JOHN, roles = "TRAINEE")
     void getTrainings_filtersAreOptional() throws Exception {
-        mvc.perform(get("/api/trainees/" + JOHN + "/trainings").header("Authorization", AUTH))
+        mvc.perform(get("/api/trainees/" + JOHN + "/trainings"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isEmpty());
 
-        verify(trainingService).getTraineeTrainings(
-                CREDENTIALS,
-                TraineeTrainingCriteria.none(),
-                PageQuery.firstPage()
-        );
+        verify(trainingService).getTraineeTrainings(JOHN, TraineeTrainingCriteria.none(), PageQuery.firstPage());
     }
 
     @Test
+    @WithMockUser(username = JOHN, roles = "TRAINEE")
     void getTrainings_rejectsUnparsableDate() throws Exception {
-        mvc.perform(get("/api/trainees/" + JOHN + "/trainings").header("Authorization", AUTH)
+        mvc.perform(get("/api/trainees/" + JOHN + "/trainings")
                         .param("periodFrom", "yesterday"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Parameter 'periodFrom' has an invalid value"));
     }
 
     @Test
+    @WithMockUser(username = JOHN, roles = "TRAINEE")
     void getTrainings_rejectsInvertedPeriod() throws Exception {
-        when(trainingService.getTraineeTrainings(eq(CREDENTIALS), any(), eq(PageQuery.firstPage())))
+        when(trainingService.getTraineeTrainings(eq(JOHN), any(), eq(PageQuery.firstPage())))
                 .thenThrow(new InvalidRequestException("From date must not be after to date"));
 
-        mvc.perform(get("/api/trainees/" + JOHN + "/trainings").header("Authorization", AUTH)
+        mvc.perform(get("/api/trainees/" + JOHN + "/trainings")
                         .param("periodFrom", "2026-12-01").param("periodTo", "2026-11-01"))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
+    @WithMockUser(username = JOHN, roles = "TRAINEE")
     void unexpectedFailures_areReportedWithoutInternals() throws Exception {
         when(traineeService.getProfile(any())).thenThrow(new IllegalStateException("db password is hunter2"));
 
-        mvc.perform(get("/api/trainees/" + JOHN).header("Authorization", AUTH))
+        mvc.perform(get("/api/trainees/" + JOHN))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.message", org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("hunter2"))));
     }
 
     @Test
+    @WithMockUser(username = JOHN, roles = "TRAINEE")
     void accessDeniedFromService_isForbidden() throws Exception {
         when(traineeService.getProfile(any())).thenThrow(new OperationNotAllowedException("nope"));
 
-        mvc.perform(get("/api/trainees/" + JOHN).header("Authorization", AUTH))
+        mvc.perform(get("/api/trainees/" + JOHN))
                 .andExpect(status().isForbidden());
     }
 
     @Test
+    @WithMockUser(username = JOHN, roles = "TRAINEE")
     void unsupportedMethodsAndMediaTypes_areRejected() throws Exception {
         mvc.perform(delete("/api/trainees")).andExpect(status().isMethodNotAllowed());
         mvc.perform(post("/api/trainees").contentType(MediaType.TEXT_PLAIN).content("x"))

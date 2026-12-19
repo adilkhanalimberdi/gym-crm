@@ -1,54 +1,47 @@
 package com.epam.gymcrm.dto;
 
-import com.epam.gymcrm.exception.OperationNotAllowedException;
+import com.epam.gymcrm.dto.request.LoginRequest;
+import com.epam.gymcrm.dto.response.LoginResponse;
+import com.epam.gymcrm.dto.response.RegistrationResponse;
 import com.epam.gymcrm.model.Trainee;
 import com.epam.gymcrm.model.User;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Passwords must never show up when objects are logged. */
+/** Passwords and tokens must never show up when objects are logged. */
 class CredentialsTest {
 
     @Test
-    void credentialsToString_doesNotContainPassword() {
-        String text = new Credentials("John.Smith", "topSecret1").toString();
+    void credentialsAndSecurityDtosToString_doNotContainPasswordsOrTokens() {
+        String cred = new Credentials("John.Smith", "topSecret1").toString();
+        assertTrue(cred.contains("John.Smith"));
+        assertFalse(cred.contains("topSecret1"));
 
-        assertTrue(text.contains("John.Smith"));
-        assertFalse(text.contains("topSecret1"));
-    }
+        String loginReq = new LoginRequest("John.Smith", "topSecret1").toString();
+        assertTrue(loginReq.contains("John.Smith"));
+        assertFalse(loginReq.contains("topSecret1"));
 
-    @Test
-    void requireOwner_returnsCredentials_forTheirOwnUsername() {
-        Credentials credentials = new Credentials("John.Smith", "pw");
+        String loginResp = new LoginResponse("jwt.secret.token", "Bearer", 3600L).toString();
+        assertTrue(loginResp.contains("Bearer"));
+        assertFalse(loginResp.contains("jwt.secret.token"));
 
-        assertSame(credentials, credentials.requireOwner("John.Smith"));
-    }
+        String regResp = new RegistrationResponse("John.Smith", "topSecret1", "jwt.secret.token").toString();
+        assertTrue(regResp.contains("John.Smith"));
+        assertFalse(regResp.contains("topSecret1"));
+        assertFalse(regResp.contains("jwt.secret.token"));
 
-    @Test
-    void requireOwner_isDenied_forSomeoneElsesUsername() {
-        Credentials credentials = new Credentials("John.Smith", "pw");
-
-        assertThrows(OperationNotAllowedException.class, () -> credentials.requireOwner("Anna.Lee"));
+        String created = new CreatedProfile<>("profile", "topSecret1", "jwt.secret.token").toString();
+        assertFalse(created.contains("topSecret1"));
+        assertFalse(created.contains("jwt.secret.token"));
     }
 
     @Test
     void userAndTraineeToString_doNotContainPassword() {
-        User user = new User(
-                "John",
-                "Smith",
-                "John.Smith",
-                "topSecret1"
-        );
+        User user = new User("John", "Smith", "John.Smith", "topSecret1");
 
         assertFalse(user.toString().contains("topSecret1"));
-        assertFalse(new Trainee(
-                user,
-                null,
-                null
-        ).toString().contains("topSecret1"));
+        assertFalse(new Trainee(user, null, null).toString().contains("topSecret1"));
     }
 }

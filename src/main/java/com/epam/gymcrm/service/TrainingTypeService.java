@@ -1,7 +1,6 @@
 package com.epam.gymcrm.service;
 
 import com.epam.gymcrm.dao.TrainingTypeDao;
-import com.epam.gymcrm.dto.Credentials;
 import com.epam.gymcrm.model.TrainingType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -16,10 +15,8 @@ import java.util.List;
 public class TrainingTypeService {
 
     private final TrainingTypeDao trainingTypeDao;
-    private final AuthenticationService authenticationService;
 
-    public List<TrainingType> findAll(Credentials credentials) {
-        authenticationService.authenticate(credentials);
+    public List<TrainingType> findAll() {
         return trainingTypeDao.findAll();
     }
 }

@@ -1,6 +1,7 @@
 package com.epam.gymcrm.web.error;
 
 import com.epam.gymcrm.dto.response.ErrorResponse;
+import com.epam.gymcrm.exception.AccountLockedException;
 import com.epam.gymcrm.exception.ApiException;
 import com.epam.gymcrm.web.logging.TransactionId;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,14 +32,17 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
-    private static final String BASIC_CHALLENGE = "Basic realm=\"gym-crm\"";
+    private static final String BEARER_CHALLENGE = "Bearer realm=\"gym-crm\"";
     private static final String UNEXPECTED_ERROR_MESSAGE = "Unexpected error, please contact support with the transaction id";
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Object> handleApiException(ApiException exception, WebRequest request) {
         HttpHeaders headers = new HttpHeaders();
         if (exception.getStatus() == HttpStatus.UNAUTHORIZED) {
-            headers.set(HttpHeaders.WWW_AUTHENTICATE, BASIC_CHALLENGE);
+            headers.set(HttpHeaders.WWW_AUTHENTICATE, BEARER_CHALLENGE);
+        }
+        if (exception instanceof AccountLockedException locked) {
+            headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(locked.getRetryAfterSeconds()));
         }
         return handleExceptionInternal(
                 exception,

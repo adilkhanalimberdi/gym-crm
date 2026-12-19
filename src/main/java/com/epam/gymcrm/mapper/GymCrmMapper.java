@@ -63,10 +63,11 @@ public class GymCrmMapper {
         return new Trainer(user, specialization);
     }
 
-    public RegistrationResponse toRegistration(User user) {
+    public RegistrationResponse toRegistration(String username, String rawPassword, String token) {
         return new RegistrationResponse(
-                user.getUsername(),
-                user.getPassword()
+                username,
+                rawPassword,
+                token
         );
     }
 

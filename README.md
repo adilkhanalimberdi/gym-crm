@@ -2,7 +2,7 @@
 
 REST API for a gym CRM: trainees, trainers and trainings, built with Spring Boot and persisted in a relational database with JPA and Hibernate.
 
-This is the fifth version of the project. The first kept everything in in-memory maps, the second moved it to a database (Spring + Hibernate), the third put a REST API on top of it, the fourth added monitoring and separate environments, and this one containerizes the application and its PostgreSQL database with Docker.
+This is the sixth version of the project. The first kept everything in in-memory maps, the second moved it to a database (Spring + Hibernate), the third put a REST API on top of it, the fourth added monitoring and separate environments, the fifth containerized the application and PostgreSQL with Docker, and this one secures the API with Spring Security (BCrypt password hashing, Bearer JWT authentication, brute-force protection, stateless logout revocation, and CORS).
 
 ## Overview
 
@@ -20,7 +20,8 @@ This is the fifth version of the project. The first kept everything in in-memory
 | --- | --- | --- |
 | Controllers | `web.controller` | `@RestController`s documented with Swagger annotations |
 | DTOs and mapping | `dto.request`, `dto.response`, `mapper` | one request type per use case (validated once, at the REST boundary), response objects, one `GymCrmMapper` |
-| Web support | `web.error`, `web.security`, `web.logging` | error handling (domain exceptions carry their HTTP status), Basic credentials, logging filters |
+| Security | `security` | Spring Security filter chain, BCrypt hashing, HS256 JWT issuance/validation, token blacklist logout, brute-force lock, CORS |
+| Web support | `web.error`, `web.logging` | error handling (domain exceptions carry their HTTP status), logging filters with password and token masking |
 | Monitoring | `health`, `metrics` | custom health indicators and Prometheus counters |
 | Services | `service` | transactions (`@Transactional`), authentication, username/password generation |
 | Ports | `dao` | DAO interfaces the services depend on; they work with domain objects only |
@@ -41,19 +42,23 @@ Trainer and training lists are read page by page: the caller passes a `PageQuery
 
 **Rules**
 
-- Registration (`POST /api/trainees`, `POST /api/trainers`) and login need no credentials. Every other endpoint needs the caller's username and password in an HTTP Basic `Authorization` header and works on the caller's own data (`401` for wrong credentials, `403` for someone else's data).
-- Username is `First.Last`, with a serial number added when it is taken (`John.Smith1`). Password is a random 10-character string. Both are returned once, in the registration response.
+- Registration (`POST /api/trainees`, `POST /api/trainers`) and login (`POST /api/auth/login`) are public. Every other API endpoint requires a valid, non-revoked Bearer JWT in the `Authorization` header (`401` for missing/invalid/revoked tokens, `403` for someone else's data).
+- Passwords are stored in the database as salted BCrypt hashes (`BCryptPasswordEncoder`).
+- Username is `First.Last`, with a serial number added when it is taken (`John.Smith1`). Password is a random 10-character string. Both are returned once in the registration response alongside an initial Bearer JWT.
+- Brute-force protection locks an account for 5 minutes (`423 Locked` with `Retry-After`) after 3 consecutive unsuccessful logins.
+- `POST /api/auth/logout` revokes the caller's Bearer JWT (`jti`) so it cannot be reused on subsequent requests.
 - Activating/deactivating a user is not idempotent: asking for the state the user is already in answers `409 Conflict`.
 - A training can be added only by its trainee or its trainer. Trainings cannot be updated or deleted.
-- Passwords never appear in logs or in `toString()` output.
+- Passwords and tokens never appear in logs or in `toString()` output.
 
 ## Endpoints
 
 | Method and path | Purpose | Success |
 | --- | --- | --- |
-| `POST /api/trainees` | Register a trainee | 201 + credentials |
-| `POST /api/trainers` | Register a trainer (`specializationId` = training type id) | 201 + credentials |
-| `GET /api/auth/login?username=&password=` | Check credentials | 200 |
+| `POST /api/trainees` | Register a trainee | 201 + credentials + JWT |
+| `POST /api/trainers` | Register a trainer (`specializationId` = training type id) | 201 + credentials + JWT |
+| `POST /api/auth/login` | Authenticate with username/password | 200 + Bearer JWT |
+| `POST /api/auth/logout` | Revoke current Bearer JWT | 200 |
 | `PUT /api/auth/password` | Change password (`username`, `oldPassword`, `newPassword`) | 200 |
 | `GET /api/trainees/{username}` | Trainee profile with trainers | 200 |
 | `PUT /api/trainees/{username}` | Update trainee profile | 200 + profile |
@@ -159,16 +164,16 @@ docker logs gym-crm-app
 5. Call REST endpoints and verify database persistence:
 
 ```bash
-# Register a trainee (returns generated username and password)
+# Register a trainee (returns generated username, password, and Bearer JWT)
 curl -X POST http://localhost:8080/api/trainees \
   -H "Content-Type: application/json" \
   -d '{"firstName":"John","lastName":"Smith","dateOfBirth":"1992-07-20","address":"7 River Road"}'
 
-# List seeded training types (Flyway migration) using the returned credentials
-curl -u "<username>:<password>" http://localhost:8080/api/training-types
+# List seeded training types (Flyway migration) using the returned Bearer JWT
+curl -H "Authorization: Bearer <token>" http://localhost:8080/api/training-types
 
 # Read the stored trainee profile
-curl -u "<username>:<password>" http://localhost:8080/api/trainees/<username>
+curl -H "Authorization: Bearer <token>" http://localhost:8080/api/trainees/<username>
 ```
 
 6. Optional diagnostic shell inside the running container:
@@ -216,4 +221,4 @@ docker run -d --name gym-crm-app --network gym-crm-network -p 8080:8080 \
   gym-crm:latest
 ```
 
-**Stack:** Java 21, Maven, Spring Boot 3, Spring Boot Actuator, Micrometer + Prometheus, Hibernate 6, Flyway, PostgreSQL, H2, springdoc-openapi, Lombok, SLF4J + Logback, JUnit 5, Mockito, JaCoCo, Docker, Docker Compose.
+**Stack:** Java 21, Maven, Spring Boot 3, Spring Security 6, JJWT (HS256), Spring Boot Actuator, Micrometer + Prometheus, Hibernate 6, Flyway, PostgreSQL, H2, springdoc-openapi, Lombok, SLF4J + Logback, JUnit 5, Mockito, JaCoCo, Docker, Docker Compose.
