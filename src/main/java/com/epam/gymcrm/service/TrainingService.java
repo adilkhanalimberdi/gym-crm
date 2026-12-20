@@ -3,7 +3,6 @@ package com.epam.gymcrm.service;
 import com.epam.gymcrm.dao.TraineeDao;
 import com.epam.gymcrm.dao.TrainerDao;
 import com.epam.gymcrm.dao.TrainingDao;
-import com.epam.gymcrm.dto.Credentials;
 import com.epam.gymcrm.dto.PageQuery;
 import com.epam.gymcrm.dto.TraineeTrainingCriteria;
 import com.epam.gymcrm.dto.TrainerTrainingCriteria;
@@ -23,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Training use cases; every method first authenticates the caller and runs in one transaction. */
+/** Training use cases; callers are authenticated by Spring Security before reaching this service. */
 @Slf4j
 @Service
 @Transactional
@@ -33,21 +32,15 @@ public class TrainingService {
     private final TrainingDao trainingDao;
     private final TraineeDao traineeDao;
     private final TrainerDao trainerDao;
-    private final AuthenticationService authenticationService;
     private final GymCrmMetrics metrics;
 
     /** The caller has to be the trainee or the trainer of the new training. */
-    public Training addTraining(Credentials credentials, AddTrainingRequest request) {
-        authenticationService.authenticate(credentials);
+    public Training addTraining(String callerUsername, AddTrainingRequest request) {
         Trainee trainee = traineeDao.findByUsername(request.traineeUsername())
                 .orElseThrow(() -> new ResourceNotFoundException("Trainee", request.traineeUsername()));
         Trainer trainer = trainerDao.findByUsername(request.trainerUsername())
                 .orElseThrow(() -> new ResourceNotFoundException("Trainer", request.trainerUsername()));
-        checkParticipant(
-                credentials,
-                trainee,
-                trainer
-        );
+        checkParticipant(callerUsername, trainee, trainer);
 
         Training training = new Training(
                 trainee.toParticipant(),
@@ -70,52 +63,33 @@ public class TrainingService {
 
     @Transactional(readOnly = true)
     public List<Training> getTraineeTrainings(
-            Credentials credentials,
+            String username,
             TraineeTrainingCriteria criteria,
             PageQuery page
     ) {
-        authenticationService.authenticateTrainee(credentials);
+        traineeDao.findByUsername(username)
+                .orElseThrow(() -> new ResourceNotFoundException("Trainee", username));
         checkDateRange(criteria.fromDate(), criteria.toDate());
-        List<Training> trainings = trainingDao.findByTrainee(
-                credentials.username(),
-                criteria,
-                page
-        );
-        log.debug(
-                "Found {} trainings of trainee '{}'",
-                trainings.size(),
-                credentials.username()
-        );
+        List<Training> trainings = trainingDao.findByTrainee(username, criteria, page);
+        log.debug("Found {} trainings of trainee '{}'", trainings.size(), username);
         return trainings;
     }
 
     @Transactional(readOnly = true)
     public List<Training> getTrainerTrainings(
-            Credentials credentials,
+            String username,
             TrainerTrainingCriteria criteria,
             PageQuery page
     ) {
-        authenticationService.authenticateTrainer(credentials);
+        trainerDao.findByUsername(username)
+                .orElseThrow(() -> new ResourceNotFoundException("Trainer", username));
         checkDateRange(criteria.fromDate(), criteria.toDate());
-        List<Training> trainings = trainingDao.findByTrainer(
-                credentials.username(),
-                criteria,
-                page
-        );
-        log.debug(
-                "Found {} trainings of trainer '{}'",
-                trainings.size(),
-                credentials.username()
-        );
+        List<Training> trainings = trainingDao.findByTrainer(username, criteria, page);
+        log.debug("Found {} trainings of trainer '{}'", trainings.size(), username);
         return trainings;
     }
 
-    private void checkParticipant(
-            Credentials credentials,
-            Trainee trainee,
-            Trainer trainer
-    ) {
-        String caller = credentials.username();
+    private void checkParticipant(String caller, Trainee trainee, Trainer trainer) {
         boolean isTrainee = caller.equals(trainee.getUser().getUsername());
         boolean isTrainer = caller.equals(trainer.getUser().getUsername());
         if (!isTrainee && !isTrainer) {

@@ -4,7 +4,11 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.epam.gymcrm.dto.response.LoginResponse;
 import com.epam.gymcrm.exception.AuthenticationFailedException;
+import com.epam.gymcrm.security.JwtService;
+import com.epam.gymcrm.security.SecurityConfig;
+import com.epam.gymcrm.security.TokenBlacklistService;
 import com.epam.gymcrm.service.AuthenticationService;
 import com.epam.gymcrm.service.UserService;
 import com.epam.gymcrm.web.controller.AuthController;
@@ -14,7 +18,10 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -27,12 +34,15 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(AuthController.class)
+@Import(SecurityConfig.class)
 class LoggingFiltersTest {
 
     @Autowired
@@ -41,6 +51,12 @@ class LoggingFiltersTest {
     private AuthenticationService authenticationService;
     @MockitoBean
     private UserService userService;
+    @MockitoBean
+    private JwtService jwtService;
+    @MockitoBean
+    private TokenBlacklistService tokenBlacklistService;
+    @MockitoBean
+    private UserDetailsService userDetailsService;
 
     private final Logger restLogger = (Logger) LoggerFactory.getLogger(RestCallLoggingFilter.class);
     private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
@@ -52,6 +68,8 @@ class LoggingFiltersTest {
         restLogger.setLevel(Level.INFO);
         appender.start();
         restLogger.addAppender(appender);
+        when(authenticationService.login(any()))
+                .thenReturn(new LoginResponse("super.secret.jwt", "Bearer", 3600L));
     }
 
     @AfterEach
@@ -62,7 +80,9 @@ class LoggingFiltersTest {
 
     @Test
     void everyResponseCarriesAGeneratedTransactionId() throws Exception {
-        String id = mvc.perform(get("/api/auth/login").param("username", "u").param("password", "p"))
+        String id = mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"u\",\"password\":\"p\"}"))
                 .andExpect(status().isOk())
                 .andExpect(header().exists("X-Transaction-Id"))
                 .andReturn().getResponse().getHeader("X-Transaction-Id");
@@ -74,14 +94,18 @@ class LoggingFiltersTest {
 
     @Test
     void harmlessTransactionIdFromTheCallerIsReused() throws Exception {
-        mvc.perform(get("/api/auth/login").param("username", "u").param("password", "p")
+        mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"u\",\"password\":\"p\"}")
                         .header("X-Transaction-Id", "flow-42"))
                 .andExpect(header().string("X-Transaction-Id", "flow-42"));
     }
 
     @Test
     void suspiciousTransactionIdIsReplaced() throws Exception {
-        String id = mvc.perform(get("/api/auth/login").param("username", "u").param("password", "p")
+        String id = mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"u\",\"password\":\"p\"}")
                         .header("X-Transaction-Id", "fake\nINFO forged line"))
                 .andReturn().getResponse().getHeader("X-Transaction-Id");
 
@@ -89,20 +113,27 @@ class LoggingFiltersTest {
     }
 
     @Test
-    void successfulCallIsLoggedWithoutPassword() throws Exception {
-        mvc.perform(get("/api/auth/login?username=John.Smith&password=topSecret1"));
+    void successfulLoginIsLoggedWithoutPasswordOrToken() throws Exception {
+        restLogger.setLevel(Level.DEBUG);
+        mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"John.Smith\",\"password\":\"topSecret1\"}"))
+                .andExpect(status().isOk());
 
-        ILoggingEvent event = onlyEvent();
-        assertEquals(Level.INFO, event.getLevel());
-        assertTrue(event.getFormattedMessage().contains("GET /api/auth/login?username=John.Smith&password=***"));
-        assertTrue(event.getFormattedMessage().contains("-> 200"));
-        assertFalse(event.getFormattedMessage().contains("topSecret1"));
+        assertEquals(2, appender.list.size());
+        assertTrue(appender.list.get(0).getFormattedMessage().contains("POST /api/auth/login -> 200"));
+        String debugLine = appender.list.get(1).getFormattedMessage();
+        assertTrue(debugLine.contains("\"password\":\"***\""));
+        assertTrue(debugLine.contains("\"token\":\"***\""));
+        assertFalse(debugLine.contains("topSecret1"));
+        assertFalse(debugLine.contains("super.secret.jwt"));
     }
 
     @Test
+    @WithMockUser(username = "John.Smith", roles = "TRAINEE")
     void failedCallIsLoggedAsWarningWithoutBodies() throws Exception {
         doThrow(new AuthenticationFailedException())
-                .when(userService).changePassword(any(), any());
+                .when(userService).changePassword(any(), any(), any());
 
         mvc.perform(put("/api/auth/password").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"John.Smith\",\"oldPassword\":\"oldSecret1\",\"newPassword\":\"newSecret2\"}"));
@@ -117,10 +148,11 @@ class LoggingFiltersTest {
     }
 
     @Test
+    @WithMockUser(username = "John.Smith", roles = "TRAINEE")
     void bodiesAreLoggedAtDebugWithMaskedPasswords() throws Exception {
         restLogger.setLevel(Level.DEBUG);
         doThrow(new AuthenticationFailedException())
-                .when(userService).changePassword(any(), any());
+                .when(userService).changePassword(any(), any(), any());
 
         mvc.perform(put("/api/auth/password").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"John.Smith\",\"oldPassword\":\"oldSecret1\",\"newPassword\":\"newSecret2\"}"));

@@ -1,6 +1,5 @@
 package com.epam.gymcrm.web.controller;
 
-import com.epam.gymcrm.dto.Credentials;
 import com.epam.gymcrm.dto.response.TrainingTypeResponse;
 import com.epam.gymcrm.mapper.GymCrmMapper;
 import com.epam.gymcrm.service.TrainingTypeService;
@@ -27,12 +26,12 @@ public class TrainingTypeController {
     private final GymCrmMapper mapper;
 
     @GetMapping
-    @SecurityRequirement(name = OpenApiConfig.BASIC_AUTH)
+    @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
     @Operation(summary = "List the training types",
             description = "Safe and idempotent. The list is constant and cannot be changed through the API.")
-    @ApiResponse(responseCode = "401", description = "Missing or wrong credentials")
-    public ResponseEntity<List<TrainingTypeResponse>> getTrainingTypes(Credentials credentials) {
-        var trainingTypes = trainingTypeService.findAll(credentials);
+    @ApiResponse(responseCode = "401", description = "Missing, invalid or revoked Bearer token")
+    public ResponseEntity<List<TrainingTypeResponse>> getTrainingTypes() {
+        var trainingTypes = trainingTypeService.findAll();
         return ResponseEntity.ok(mapper.toTrainingTypeResponses(trainingTypes));
     }
 }

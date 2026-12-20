@@ -3,12 +3,10 @@ package com.epam.gymcrm.service;
 import com.epam.gymcrm.dao.TraineeDao;
 import com.epam.gymcrm.dao.TrainerDao;
 import com.epam.gymcrm.dao.TrainingDao;
-import com.epam.gymcrm.dto.Credentials;
 import com.epam.gymcrm.dto.PageQuery;
 import com.epam.gymcrm.dto.TraineeTrainingCriteria;
 import com.epam.gymcrm.dto.TrainerTrainingCriteria;
 import com.epam.gymcrm.dto.request.AddTrainingRequest;
-import com.epam.gymcrm.exception.AuthenticationFailedException;
 import com.epam.gymcrm.exception.InvalidRequestException;
 import com.epam.gymcrm.exception.OperationNotAllowedException;
 import com.epam.gymcrm.exception.ResourceNotFoundException;
@@ -42,11 +40,11 @@ import static org.mockito.Mockito.when;
 class TrainingServiceTest {
 
     private static final LocalDate DATE = LocalDate.of(2025, 3, 1);
-    private static final Credentials TRAINEE_CREDENTIALS = new Credentials("John.Smith", "pw1");
-    private static final Credentials TRAINER_CREDENTIALS = new Credentials("Anna.Lee", "pw2");
+    private static final String TRAINEE_USERNAME = "John.Smith";
+    private static final String TRAINER_USERNAME = "Anna.Lee";
     private static final AddTrainingRequest REQUEST = new AddTrainingRequest(
-            "John.Smith",
-            "Anna.Lee",
+            TRAINEE_USERNAME,
+            TRAINER_USERNAME,
             "Morning Yoga",
             DATE,
             60
@@ -59,8 +57,6 @@ class TrainingServiceTest {
     @Mock
     private TrainerDao trainerDao;
     @Mock
-    private AuthenticationService authenticationService;
-    @Mock
     private GymCrmMetrics metrics;
     private final TrainingType yoga = new TrainingType(1L, "Yoga");
     @InjectMocks
@@ -71,13 +67,13 @@ class TrainingServiceTest {
 
     @BeforeEach
     void setUp() {
-        trainee = new Trainee(new User("John", "Smith", "John.Smith", "pw1"), null, null);
-        trainer = new Trainer(new User("Anna", "Lee", "Anna.Lee", "pw2"), yoga);
+        trainee = new Trainee(new User("John", "Smith", TRAINEE_USERNAME, "$2a$10$hash"), null, null);
+        trainer = new Trainer(new User("Anna", "Lee", TRAINER_USERNAME, "$2a$10$hash"), yoga);
     }
 
     private void stubExistingParticipants() {
-        when(traineeDao.findByUsername("John.Smith")).thenReturn(Optional.of(trainee));
-        when(trainerDao.findByUsername("Anna.Lee")).thenReturn(Optional.of(trainer));
+        when(traineeDao.findByUsername(TRAINEE_USERNAME)).thenReturn(Optional.of(trainee));
+        when(trainerDao.findByUsername(TRAINER_USERNAME)).thenReturn(Optional.of(trainer));
     }
 
     @Test
@@ -85,7 +81,7 @@ class TrainingServiceTest {
         stubExistingParticipants();
         when(trainingDao.save(any(Training.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Training created = service.addTraining(TRAINEE_CREDENTIALS, REQUEST);
+        Training created = service.addTraining(TRAINEE_USERNAME, REQUEST);
 
         assertEquals(trainee.toParticipant(), created.getTrainee());
         assertEquals(trainer.toParticipant(), created.getTrainer());
@@ -101,7 +97,7 @@ class TrainingServiceTest {
         stubExistingParticipants();
         when(trainingDao.save(any(Training.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Training created = service.addTraining(TRAINER_CREDENTIALS, REQUEST);
+        Training created = service.addTraining(TRAINER_USERNAME, REQUEST);
 
         assertEquals("Morning Yoga", created.getTrainingName());
     }
@@ -110,32 +106,23 @@ class TrainingServiceTest {
     void addTraining_isDenied_whenCallerTakesNoPartInTheTraining() {
         stubExistingParticipants();
 
-        assertThrows(OperationNotAllowedException.class,
-                () -> service.addTraining(new Credentials("Eve.Stranger", "pw"), REQUEST));
+        assertThrows(OperationNotAllowedException.class, () -> service.addTraining("Eve.Stranger", REQUEST));
         verify(trainingDao, never()).save(any());
     }
 
     @Test
-    void addTraining_failsWhenAuthenticationFails() {
-        when(authenticationService.authenticate(TRAINEE_CREDENTIALS)).thenThrow(new AuthenticationFailedException());
-
-        assertThrows(AuthenticationFailedException.class, () -> service.addTraining(TRAINEE_CREDENTIALS, REQUEST));
-        verifyNoInteractions(trainingDao, traineeDao);
-    }
-
-    @Test
     void addTraining_failsForUnknownTrainee() {
-        when(traineeDao.findByUsername("John.Smith")).thenReturn(Optional.empty());
+        when(traineeDao.findByUsername(TRAINEE_USERNAME)).thenReturn(Optional.empty());
 
-        assertThrows(ResourceNotFoundException.class, () -> service.addTraining(TRAINEE_CREDENTIALS, REQUEST));
+        assertThrows(ResourceNotFoundException.class, () -> service.addTraining(TRAINEE_USERNAME, REQUEST));
     }
 
     @Test
     void addTraining_failsForUnknownTrainer() {
-        when(traineeDao.findByUsername("John.Smith")).thenReturn(Optional.of(trainee));
-        when(trainerDao.findByUsername("Anna.Lee")).thenReturn(Optional.empty());
+        when(traineeDao.findByUsername(TRAINEE_USERNAME)).thenReturn(Optional.of(trainee));
+        when(trainerDao.findByUsername(TRAINER_USERNAME)).thenReturn(Optional.empty());
 
-        assertThrows(ResourceNotFoundException.class, () -> service.addTraining(TRAINEE_CREDENTIALS, REQUEST));
+        assertThrows(ResourceNotFoundException.class, () -> service.addTraining(TRAINEE_USERNAME, REQUEST));
     }
 
     @Test
@@ -149,18 +136,19 @@ class TrainingServiceTest {
                 DATE,
                 60
         ));
-        when(trainingDao.findByTrainee("John.Smith", criteria, PageQuery.firstPage())).thenReturn(trainings);
+        when(traineeDao.findByUsername(TRAINEE_USERNAME)).thenReturn(Optional.of(trainee));
+        when(trainingDao.findByTrainee(TRAINEE_USERNAME, criteria, PageQuery.firstPage())).thenReturn(trainings);
 
-        assertEquals(trainings, service.getTraineeTrainings(TRAINEE_CREDENTIALS, criteria, PageQuery.firstPage()));
-        verify(authenticationService).authenticateTrainee(TRAINEE_CREDENTIALS);
+        assertEquals(trainings, service.getTraineeTrainings(TRAINEE_USERNAME, criteria, PageQuery.firstPage()));
     }
 
     @Test
     void getTraineeTrainings_rejectsInvertedDateRange() {
         var criteria = new TraineeTrainingCriteria(DATE.plusDays(1), DATE, null, null);
+        when(traineeDao.findByUsername(TRAINEE_USERNAME)).thenReturn(Optional.of(trainee));
 
         assertThrows(InvalidRequestException.class,
-                () -> service.getTraineeTrainings(TRAINEE_CREDENTIALS, criteria, PageQuery.firstPage()));
+                () -> service.getTraineeTrainings(TRAINEE_USERNAME, criteria, PageQuery.firstPage()));
         verifyNoInteractions(trainingDao);
     }
 
@@ -175,18 +163,19 @@ class TrainingServiceTest {
                 DATE,
                 60
         ));
-        when(trainingDao.findByTrainer("Anna.Lee", criteria, PageQuery.firstPage())).thenReturn(trainings);
+        when(trainerDao.findByUsername(TRAINER_USERNAME)).thenReturn(Optional.of(trainer));
+        when(trainingDao.findByTrainer(TRAINER_USERNAME, criteria, PageQuery.firstPage())).thenReturn(trainings);
 
-        assertEquals(trainings, service.getTrainerTrainings(TRAINER_CREDENTIALS, criteria, PageQuery.firstPage()));
-        verify(authenticationService).authenticateTrainer(TRAINER_CREDENTIALS);
+        assertEquals(trainings, service.getTrainerTrainings(TRAINER_USERNAME, criteria, PageQuery.firstPage()));
     }
 
     @Test
     void getTrainerTrainings_rejectsInvertedDateRange() {
         var criteria = new TrainerTrainingCriteria(DATE.plusDays(1), DATE, null);
+        when(trainerDao.findByUsername(TRAINER_USERNAME)).thenReturn(Optional.of(trainer));
 
         assertThrows(InvalidRequestException.class,
-                () -> service.getTrainerTrainings(TRAINER_CREDENTIALS, criteria, PageQuery.firstPage()));
+                () -> service.getTrainerTrainings(TRAINER_USERNAME, criteria, PageQuery.firstPage()));
         verifyNoInteractions(trainingDao);
     }
 }
